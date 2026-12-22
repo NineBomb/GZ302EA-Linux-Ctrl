@@ -50,3 +50,11 @@ pwm_enable       : pwm1=1 pwm2=1
 - `gpu_co`: `-20` → **`-10`**（永久写入 `config.conf` 与 `/etc/gz302ea-ctrl.conf`）
 - 其余参数不变（performance、PPT/APU 140W、Tctl 99°C、风扇曲线）
 - `status` 改为显示 GPU CO 实际读回值与 CPU CO 最近写入记录（`/var/lib/gz302ea-ctrl/state.json`），便于后续继续调参核实
+
+## 2026-12-23 迁移为零依赖 Bash 版
+
+- 主程序由 `gz302ea-ctrl.py` 替换为 `gz302ea-ctrl.sh`，仅依赖 `bash` + coreutils（`od` / `sleep` / `tr`）
+- SMU 参数与命令字节用 bash 内建 `printf %b` 生成小端二进制；PM table float32 通过 `od` 读取原始 uint32 后在 bash 64 位整数运算中解码为毫单位（毫瓦/毫摄氏度）
+- 配置文件由 JSON 改为纯 shell 变量（`KEY=VALUE`），`source` 加载，无需 Python json 模块
+- 状态记录改为 `/var/lib/gz302ea-ctrl/state.conf`；`install.sh` 自动清理旧 `.py`、旧 `state.json` 与 `__pycache__`
+- 参数与行为不变：performance、PPT/APU 140W、CPU CO -40、GPU CO -10、Tctl 99°C、Windows 风扇曲线

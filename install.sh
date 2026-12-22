@@ -25,10 +25,11 @@ for f in /usr/local/sbin/asus-fan-curve.sh /usr/local/sbin/asus-uv.py /usr/local
     echo "  removed: $f"
   fi
 done
-rm -rf /usr/local/sbin/__pycache__
+rm -rf /usr/local/sbin/__pycache__ /var/lib/gz302ea-ctrl/state.json
 
 echo "==> 安装主程序与配置"
-install -m 755 "$SRC/gz302ea-ctrl.py" /usr/local/sbin/gz302ea-ctrl.py
+install -m 755 "$SRC/gz302ea-ctrl.sh" /usr/local/sbin/gz302ea-ctrl.sh
+rm -f /usr/local/sbin/gz302ea-ctrl.py   # 移除旧 Python 版
 [ -f /etc/gz302ea-ctrl.conf ] && cp -a /etc/gz302ea-ctrl.conf /etc/gz302ea-ctrl.conf.bak
 install -m 644 "$SRC/config.conf" /etc/gz302ea-ctrl.conf
 install -m 644 "$SRC/systemd/gz302ea-ctrl.service" /etc/systemd/system/gz302ea-ctrl.service
@@ -38,4 +39,4 @@ systemctl daemon-reload
 systemctl enable gz302ea-ctrl.service
 systemctl restart gz302ea-ctrl.service
 echo "==> 完成"
-/usr/local/sbin/gz302ea-ctrl.py status
+/usr/local/sbin/gz302ea-ctrl.sh status

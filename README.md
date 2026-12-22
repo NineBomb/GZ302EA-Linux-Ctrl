@@ -21,7 +21,7 @@ ASUS ROG Flow Z13 (GZ302EA) / Ryzen AI MAX+ 395 (Strix Halo) / Radeon 8060S 的 
 
 - Arch Linux，内核带 `asus-wmi` / `asus_custom_fan_curve` / `ryzen_smu` 驱动
 - `ryzen_smu` 模块开机自动加载（`/etc/modules-load.d/ryzen_smu.conf` 内容为 `ryzen_smu`）
-- Python 3（仅标准库），root 权限
+- **零 Python 依赖**：仅 `bash` + Arch 基础 coreutils（`od` / `sleep` / `tr`），root 权限
 
 ## 安装
 
@@ -36,19 +36,21 @@ sudo sh install.sh
 ## 常用命令
 
 ```bash
-sudo /usr/local/sbin/gz302ea-ctrl.py status              # 只读总览
-sudo /usr/local/sbin/gz302ea-ctrl.py apply               # 按配置重新应用
-sudo /usr/local/sbin/gz302ea-ctrl.py apply --dry-run     # 只打印将执行的操作
-sudo /usr/local/sbin/gz302ea-ctrl.py smu gpu-co -22      # 单独调 GPU CO（限 -26..0）
-sudo /usr/local/sbin/gz302ea-ctrl.py smu ppt 120         # 单独调 PPT
-sudo /usr/local/sbin/gz302ea-ctrl.py smu apu-ppt 120     # 单独调 APU PPT
-sudo /usr/local/sbin/gz302ea-ctrl.py fan full            # 临时风扇全速（调试用）
-sudo /usr/local/sbin/gz302ea-ctrl.py fan restore         # 恢复出厂曲线
-sudo /usr/local/sbin/gz302ea-ctrl.py reset               # 恢复安全默认
+sudo /usr/local/sbin/gz302ea-ctrl.sh status              # 只读总览
+sudo /usr/local/sbin/gz302ea-ctrl.sh apply               # 按配置重新应用
+sudo /usr/local/sbin/gz302ea-ctrl.sh apply --dry-run     # 只打印将执行的操作
+sudo /usr/local/sbin/gz302ea-ctrl.sh smu gpu-co -22      # 单独调 GPU CO（限 -26..0）
+sudo /usr/local/sbin/gz302ea-ctrl.sh smu ppt 120         # 单独调 PPT
+sudo /usr/local/sbin/gz302ea-ctrl.sh smu apu-ppt 120     # 单独调 APU PPT
+sudo /usr/local/sbin/gz302ea-ctrl.sh fan full            # 临时风扇全速（调试用）
+sudo /usr/local/sbin/gz302ea-ctrl.sh fan restore         # 恢复出厂曲线
+sudo /usr/local/sbin/gz302ea-ctrl.sh reset               # 恢复安全默认
 sudo sh uninstall.sh                                     # 卸载并恢复
 ```
 
-配置文件：`/etc/gz302ea-ctrl.conf`（JSON）。日志：`/var/log/gz302ea-ctrl.log`。
+配置文件：`/etc/gz302ea-ctrl.conf`（纯 shell 变量，可直接编辑，无需 JSON 解析器）。
+状态记录：`/var/lib/gz302ea-ctrl/state.conf`（记录最近写入的 CPU/GPU CO）。
+日志：`/var/log/gz302ea-ctrl.log`。
 
 ## 重要注意
 

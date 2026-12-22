@@ -11,7 +11,7 @@ Type=oneshot
 RemainAfterExit=yes
 # 等待 ryzen_smu 模块建立 sysfs 节点，避免开机竞态
 ExecStartPre=/bin/sh -c 'for i in $(seq 1 50); do [ -e /sys/kernel/ryzen_smu_drv/smu_args ] && exit 0; sleep 0.2; done; echo "ryzen_smu not ready" >&2; exit 1'
-ExecStart=/usr/bin/python3 /usr/local/sbin/gz302ea-ctrl.py apply --config /etc/gz302ea-ctrl.conf
+ExecStart=/bin/bash /usr/local/sbin/gz302ea-ctrl.sh apply --config /etc/gz302ea-ctrl.conf
 
 [Install]
 WantedBy=multi-user.target

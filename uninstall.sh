@@ -7,9 +7,9 @@ echo "==> 停止并禁用服务"
 systemctl disable --now gz302ea-ctrl.service 2>/dev/null || true
 
 echo "==> 恢复安全默认（风扇曲线 / CO=0 / Tctl=95 / balanced）"
-/usr/local/sbin/gz302ea-ctrl.py reset || true
+/usr/local/sbin/gz302ea-ctrl.sh reset || true
 
 echo "==> 移除安装文件"
-rm -f /usr/local/sbin/gz302ea-ctrl.py /etc/systemd/system/gz302ea-ctrl.service
+rm -f /usr/local/sbin/gz302ea-ctrl.sh /usr/local/sbin/gz302ea-ctrl.py /etc/systemd/system/gz302ea-ctrl.service
 systemctl daemon-reload
 echo "==> 完成。旧服务与脚本已备份在 /root/gz302ea-ctrl-legacy-backup，如需恢复请从该目录拷回并 enable。"
