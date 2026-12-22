@@ -33,6 +33,7 @@ CPUFREQ_POLICY = "/sys/devices/system/cpu/cpufreq/policy*"
 FAN_BACKUP = "/etc/gz302ea-ctrl.fan.backup"
 DEFAULT_CONFIG = "/etc/gz302ea-ctrl.conf"
 LOG_FILE = "/var/log/gz302ea-ctrl.log"
+STATE_FILE = "/var/lib/gz302ea-ctrl/state.json"
 
 # SMU 命令（Strix Halo）
 RSMU_SET_GPU_CO = 0x1F
@@ -149,6 +150,25 @@ def load_config(path):
     return cfg
 
 
+def load_state():
+    try:
+        with open(STATE_FILE, "r", encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def save_state(**kv):
+    try:
+        os.makedirs(os.path.dirname(STATE_FILE), exist_ok=True)
+        st = load_state()
+        st.update(kv)
+        with open(STATE_FILE, "w", encoding="utf-8") as f:
+            json.dump(st, f)
+    except OSError:
+        pass
+
+
 def clamp(name, value):
     lo, hi = LIMITS[name]
     value = int(value)
@@ -222,6 +242,7 @@ def set_gpu_co(margin, dry=False):
     rb = get_gpu_co()
     if rb != margin:
         raise CtlError("GPU CO 写回校验失败: 目标 %d，读回 %d (rsp=0x%02X)" % (margin, rb, rsp))
+    save_state(gpu_co=margin)
     log("GPU CO = %d (arg=0x%04X, 读回 OK)" % (margin, gpu_margin_arg(margin)))
     return True
 
@@ -231,6 +252,7 @@ def set_cpu_co(margin, dry=False):
     arg = (0x100000 - ((-margin) & 0xFFFFFFFF)) & 0xFFFFFFFF
     rsp = smu(MP1_SET_CPU_CO_ALL, arg, "mp1_smu", dry=dry)
     if not dry:
+        save_state(cpu_co=margin)
         log("CPU CO = %d (MP1 0x4C arg=0x%08X, rsp=0x%02X, 无专用读回命令)" % (margin, arg, rsp))
     return True
 
@@ -458,8 +480,11 @@ def cmd_status(cfg):
              pm_float(PM_STAPM_VALUE) or 0))
     print("  Tctl (PM table)  : %.1f°C" % (pm_float(PM_TCTL_LIMIT) or 0))
     if os.path.isfile(SMU_DIR + "/smu_args"):
-        print("  CPU CO           : %d  (MP1 0x4C，无读回命令，以配置为准)" % cfg["cpu_co"])
-        print("  GPU CO           : %d  (arg=0x%04X)" % (get_gpu_co(), gpu_margin_arg(cfg["gpu_co"])))
+        st = load_state()
+        print("  CPU CO           : %d  (MP1 0x4C，无读回命令，取最近写入记录)"
+              % st.get("cpu_co", cfg["cpu_co"]))
+        gpu_rb = get_gpu_co()
+        print("  GPU CO           : %d  (arg=0x%04X，SMU 0x20 读回)" % (gpu_rb, gpu_margin_arg(gpu_rb)))
         print("  GPU              : %.4fV  %.0fMHz  %.1f°C"
               % (pm_float(PM_VDDGFX) or 0, pm_float(PM_GFXCLK) or 0, pm_float(PM_GFXTEMP) or 0))
     else:
