@@ -11,7 +11,8 @@ ASUS ROG Flow Z13 (GZ302EA) / Ryzen AI MAX+ 395 (Strix Halo) / Radeon 8060S 的 
 | `platform_profile` | `performance` | 同步 amd-pmf + asus-wmi 两个 provider；直写 `throttle_thermal_policy` 会导致聚合值 `custom` |
 | governor / EPP | `performance` | 32 线程 CoreMark 实测 |
 | PPT (SPL / sPPT / fPPT) | **140 W** | 性能档设定；99°C 温度墙下实测散热上限约 127–129W |
-| CPU CO | `-44` | MP1 `0x4C`，CoreMark +10.7%，0 CRC 错误 |
+| APU PPT (`ppt_apu_sppt`) | **140 W** | APU slow 功耗墙（对应 G-Helper `limit_apu`） |
+| CPU CO | `-55` | MP1 `0x4C`，-44 实测 CoreMark +10.7%，-55 按用户设定 |
 | GPU CO | **`-20`** | PSMU `0x1F`，满频 2900MHz 精测每步 -6.06mV，安全边界 -26（保留余量） |
 | Tctl 温度墙 | `99 °C` | MP1 `0x19` |
 | 风扇曲线 | Windows G-Helper 参数换算 | CPU 39/49/58/65/73/82/90/103°C → 0/0/0/9/29/70/100/100%；GPU 39/49/59/66/75/83/90/100°C → 0/0/0/7/32/73/100/100%；`pwm_enable=1` |
@@ -40,6 +41,7 @@ sudo /usr/local/sbin/gz302ea-ctrl.py apply               # 按配置重新应用
 sudo /usr/local/sbin/gz302ea-ctrl.py apply --dry-run     # 只打印将执行的操作
 sudo /usr/local/sbin/gz302ea-ctrl.py smu gpu-co -22      # 单独调 GPU CO（限 -26..0）
 sudo /usr/local/sbin/gz302ea-ctrl.py smu ppt 120         # 单独调 PPT
+sudo /usr/local/sbin/gz302ea-ctrl.py smu apu-ppt 120     # 单独调 APU PPT
 sudo /usr/local/sbin/gz302ea-ctrl.py fan full            # 临时风扇全速（调试用）
 sudo /usr/local/sbin/gz302ea-ctrl.py fan restore         # 恢复出厂曲线
 sudo /usr/local/sbin/gz302ea-ctrl.py reset               # 恢复安全默认

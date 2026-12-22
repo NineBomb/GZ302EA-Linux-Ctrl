@@ -7,8 +7,8 @@ ASUS ROG Flow Z13 (GZ302EA) / Ryzen AI MAX+ 395 (Strix Halo) Linux 开机性能�
 单档设计（performance）：
   - platform_profile = performance （同步 amd-pmf + asus-wmi 两个 provider）
   - CPU governor / EPP = performance
-  - PPT (SPL / sPPT / fPPT) = 140 W  （asus-wmi sysfs 写入，PM table 读回校验）
-  - CPU CO = -44，GPU CO = -20，Tctl = 99 °C  （ryzen_smu sysfs）
+  - PPT (SPL / sPPT / fPPT) = 140 W，APU PPT (ppt_apu_sppt) = 140 W
+  - CPU CO = -55，GPU CO = -20，Tctl = 99 °C  （ryzen_smu sysfs）
   - CPU/GPU 8 点风扇曲线（Windows G-Helper 参数换算），pwm_enable = 1
 
 所有数值均来自本机实测；GPU CO 硬钳制在 -26..0（满频 2900MHz 极限 -26，-27 会失稳）。
@@ -55,7 +55,8 @@ DEFAULTS = {
     "governor": "performance",
     "epp": "performance",
     "ppt_watts": 140,
-    "cpu_co": -44,
+    "apu_ppt_watts": 140,
+    "cpu_co": -55,
     "gpu_co": -20,
     "tctl": 99,
     "fan_cpu": {
@@ -74,6 +75,7 @@ LIMITS = {
     "cpu_co": (-60, 0),
     "tctl": (80, 100),
     "ppt_watts": (5, 150),
+    "apu_ppt_watts": (5, 150),
 }
 
 
@@ -134,7 +136,7 @@ def load_config(path):
             user = json.load(f)
     except (OSError, ValueError) as e:
         raise CtlError("配置文件 %s 解析失败: %s" % (path, e))
-    for key in ("profile", "governor", "epp", "ppt_watts", "cpu_co", "gpu_co", "tctl"):
+    for key in ("profile", "governor", "epp", "ppt_watts", "apu_ppt_watts", "cpu_co", "gpu_co", "tctl"):
         if key in user:
             cfg[key] = user[key]
     for key in ("fan_cpu", "fan_gpu"):
@@ -271,6 +273,29 @@ def set_ppt(watts, dry=False):
     return True
 
 
+def set_apu_ppt(watts, dry=False):
+    """APU slow 功耗墙（ppt_apu_sppt，对应 G-Helper limit_apu / MP1 0x23）"""
+    watts = clamp("apu_ppt_watts", watts)
+    path = ASUS_WMI + "/ppt_apu_sppt"
+    if not os.path.isfile(path):
+        log("未找到 %s，跳过 APU 功耗墙" % path)
+        return False
+    write_text(path, watts, dry=dry)
+    if dry:
+        return True
+    deadline = time.time() + 6.0
+    rb = None
+    while time.time() < deadline:
+        rb = read_int(path)
+        if rb == watts:
+            break
+        time.sleep(0.25)
+    if rb != watts:
+        raise CtlError("APU PPT 校验失败: 目标 %dW，读回 %s" % (watts, rb))
+    log("APU PPT (ppt_apu_sppt) = %dW (读回 OK)" % watts)
+    return True
+
+
 def set_platform_profile(profile, dry=False):
     allowed = ("quiet", "balanced", "performance")
     if profile not in allowed:
@@ -395,6 +420,7 @@ def cmd_apply(cfg, dry=False):
     set_platform_profile(cfg["profile"], dry=dry)
     set_cpufreq(cfg["governor"], cfg["epp"], dry=dry)
     set_ppt(cfg["ppt_watts"], dry=dry)
+    set_apu_ppt(cfg["apu_ppt_watts"], dry=dry)
     set_cpu_co(cfg["cpu_co"], dry=dry)
     set_gpu_co(cfg["gpu_co"], dry=dry)   # 开机 early，GPU 空闲时改 CO
     set_tctl(cfg["tctl"], dry=dry)
@@ -414,9 +440,9 @@ def cmd_status(cfg):
         print("  governor / EPP   : %s / %s"
               % (read_text(gov[0] + "/scaling_governor"),
                  read_text(gov[0] + "/energy_performance_preference")))
-    print("  PPT (asus-wmi)   : SPL=%s sPPT=%s fPPT=%s  [开机未写入时为占位值 5，以 PM table 为准]"
+    print("  PPT (asus-wmi)   : SPL=%s sPPT=%s fPPT=%s APU=%s  [开机未写入时为占位值 5，以 PM table 为准]"
           % tuple(read_text(ASUS_WMI + "/" + k) for k in
-                  ("ppt_pl1_spl", "ppt_pl2_sppt", "ppt_fppt")))
+                  ("ppt_pl1_spl", "ppt_pl2_sppt", "ppt_fppt", "ppt_apu_sppt")))
     print("  PPT (PM table)   : limit SPL=%.1fW fPPT=%.1fW sPPT=%.1fW | 当前 %.1fW"
           % (pm_float(PM_STAPM_LIMIT) or 0, pm_float(PM_FAST_LIMIT) or 0,
              pm_float(PM_SLOW_LIMIT) or 0, pm_float(PM_STAPM_VALUE) or 0))
@@ -487,7 +513,7 @@ def main():
                 raise CtlError("fan 子命令: show|backup|restore|full")
         elif ns.command == "smu":
             if len(ns.args) < 2:
-                raise CtlError("用法: smu <gpu-co|cpu-co|tctl|ppt> <数值>")
+                raise CtlError("用法: smu <gpu-co|cpu-co|tctl|ppt|apu-ppt> <数值>")
             item, val = ns.args[0], int(ns.args[1])
             if item == "gpu-co":
                 set_gpu_co(val, ns.dry_run)
@@ -497,8 +523,10 @@ def main():
                 set_tctl(val, ns.dry_run)
             elif item == "ppt":
                 set_ppt(val, ns.dry_run)
+            elif item == "apu-ppt":
+                set_apu_ppt(val, ns.dry_run)
             else:
-                raise CtlError("smu 项目: gpu-co|cpu-co|tctl|ppt")
+                raise CtlError("smu 项目: gpu-co|cpu-co|tctl|ppt|apu-ppt")
     except CtlError as e:
         log("ERROR: %s" % e)
         return 1

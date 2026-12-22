@@ -5,13 +5,27 @@ set -e
 
 SRC=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 
-echo "==> 停用旧的分散服务"
-for s in asus-performance-mode.service asus-fan-curve.service asus-uv.service; do
+echo "==> 停用并清理旧的分散服务与脚本（先备份到 $BACKUP）"
+BACKUP=/root/gz302ea-ctrl-legacy-backup
+mkdir -p "$BACKUP"
+for s in asus-performance-mode.service asus-fan-curve.service asus-uv.service cpufreq-performance.service; do
   if systemctl list-unit-files "$s" >/dev/null 2>&1; then
     systemctl disable --now "$s" 2>/dev/null || true
-    echo "  disabled: $s"
+    if [ -f "/etc/systemd/system/$s" ]; then
+      cp -a "/etc/systemd/system/$s" "$BACKUP/"
+      rm -f "/etc/systemd/system/$s"
+    fi
+    echo "  removed: $s"
   fi
 done
+for f in /usr/local/sbin/asus-fan-curve.sh /usr/local/sbin/asus-uv.py /usr/local/sbin/gh_uv.py /etc/asus-fan-curve.backup; do
+  if [ -f "$f" ]; then
+    cp -a "$f" "$BACKUP/"
+    rm -f "$f"
+    echo "  removed: $f"
+  fi
+done
+rm -rf /usr/local/sbin/__pycache__
 
 echo "==> 安装主程序与配置"
 install -m 755 "$SRC/gz302ea-ctrl.py" /usr/local/sbin/gz302ea-ctrl.py
