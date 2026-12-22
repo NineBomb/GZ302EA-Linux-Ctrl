@@ -39,12 +39,14 @@ RSMU_SET_GPU_CO = 0x1F
 RSMU_GET_GPU_CO = 0x20
 MP1_SET_CPU_CO_ALL = 0x4C
 MP1_SET_TCTL = 0x19
+MP1_SET_APU_SLOW = 0x23
 
 # PM table version 0x0064020C 已知偏移
 PM_STAPM_LIMIT = 0x000
 PM_STAPM_VALUE = 0x004
 PM_FAST_LIMIT = 0x008
 PM_SLOW_LIMIT = 0x010
+PM_APU_SLOW_LIMIT = 0x018
 PM_TCTL_LIMIT = 0x048
 PM_VDDGFX = 0x54C
 PM_GFXTEMP = 0x550
@@ -274,25 +276,32 @@ def set_ppt(watts, dry=False):
 
 
 def set_apu_ppt(watts, dry=False):
-    """APU slow 功耗墙（ppt_apu_sppt，对应 G-Helper limit_apu / MP1 0x23）"""
+    """APU slow 功耗墙：SMU MP1 0x23 (mW)，与 G-Helper SetApuSlow 一致。
+
+    asus-wmi 的 ppt_apu_sppt sysfs 硬上限 130W（超过返回 EINVAL），
+    因此以 SMU 直写为准，PM table 0x018 校验；sysfs 仅在 <=130W 时同步缓存。
+    """
     watts = clamp("apu_ppt_watts", watts)
     path = ASUS_WMI + "/ppt_apu_sppt"
-    if not os.path.isfile(path):
-        log("未找到 %s，跳过 APU 功耗墙" % path)
-        return False
-    write_text(path, watts, dry=dry)
+    if watts <= 130 and os.path.isfile(path):
+        try:
+            write_text(path, watts, dry=dry)
+        except CtlError:
+            pass  # 缓存同步失败不影响 SMU 直写
+    rsp = smu(MP1_SET_APU_SLOW, watts * 1000, "mp1_smu", dry=dry)
     if dry:
         return True
     deadline = time.time() + 6.0
-    rb = None
+    actual = None
     while time.time() < deadline:
-        rb = read_int(path)
-        if rb == watts:
+        actual = pm_float(PM_APU_SLOW_LIMIT)
+        if actual is not None and abs(actual - watts) <= 2.0:
             break
         time.sleep(0.25)
-    if rb != watts:
-        raise CtlError("APU PPT 校验失败: 目标 %dW，读回 %s" % (watts, rb))
-    log("APU PPT (ppt_apu_sppt) = %dW (读回 OK)" % watts)
+    if actual is None or abs(actual - watts) > 2.0:
+        raise CtlError("APU PPT 校验失败: 目标 %dW，PM table 0x18=%s (rsp=0x%02X)"
+                       % (watts, actual, rsp))
+    log("APU PPT (MP1 0x23) = %dW (PM table 0x18 读回 %.1fW)" % (watts, actual))
     return True
 
 
@@ -443,9 +452,10 @@ def cmd_status(cfg):
     print("  PPT (asus-wmi)   : SPL=%s sPPT=%s fPPT=%s APU=%s  [开机未写入时为占位值 5，以 PM table 为准]"
           % tuple(read_text(ASUS_WMI + "/" + k) for k in
                   ("ppt_pl1_spl", "ppt_pl2_sppt", "ppt_fppt", "ppt_apu_sppt")))
-    print("  PPT (PM table)   : limit SPL=%.1fW fPPT=%.1fW sPPT=%.1fW | 当前 %.1fW"
+    print("  PPT (PM table)   : limit SPL=%.1fW fPPT=%.1fW sPPT=%.1fW APU=%.1fW | 当前 %.1fW"
           % (pm_float(PM_STAPM_LIMIT) or 0, pm_float(PM_FAST_LIMIT) or 0,
-             pm_float(PM_SLOW_LIMIT) or 0, pm_float(PM_STAPM_VALUE) or 0))
+             pm_float(PM_SLOW_LIMIT) or 0, pm_float(PM_APU_SLOW_LIMIT) or 0,
+             pm_float(PM_STAPM_VALUE) or 0))
     print("  Tctl (PM table)  : %.1f°C" % (pm_float(PM_TCTL_LIMIT) or 0))
     if os.path.isfile(SMU_DIR + "/smu_args"):
         print("  CPU CO           : %d  (MP1 0x4C，无读回命令，以配置为准)" % cfg["cpu_co"])

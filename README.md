@@ -11,7 +11,7 @@ ASUS ROG Flow Z13 (GZ302EA) / Ryzen AI MAX+ 395 (Strix Halo) / Radeon 8060S 的 
 | `platform_profile` | `performance` | 同步 amd-pmf + asus-wmi 两个 provider；直写 `throttle_thermal_policy` 会导致聚合值 `custom` |
 | governor / EPP | `performance` | 32 线程 CoreMark 实测 |
 | PPT (SPL / sPPT / fPPT) | **140 W** | 性能档设定；99°C 温度墙下实测散热上限约 127–129W |
-| APU PPT (`ppt_apu_sppt`) | **140 W** | APU slow 功耗墙（对应 G-Helper `limit_apu`） |
+| APU PPT (APU slow) | **140 W** | SMU MP1 `0x23`（mW），PM table `0x018` 校验；asus-wmi `ppt_apu_sppt` sysfs 上限 130W，故以 SMU 直写为准 |
 | CPU CO | `-55` | MP1 `0x4C`，-44 实测 CoreMark +10.7%，-55 按用户设定 |
 | GPU CO | **`-20`** | PSMU `0x1F`，满频 2900MHz 精测每步 -6.06mV，安全边界 -26（保留余量） |
 | Tctl 温度墙 | `99 °C` | MP1 `0x19` |

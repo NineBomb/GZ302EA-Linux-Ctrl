@@ -22,12 +22,13 @@
 | `0x004` | SPL / SoC 当前功耗 (W) |
 | `0x008` | fPPT limit (W) |
 | `0x010` | sPPT limit (W) |
+| `0x018` | APU slow limit (W) |
 | `0x048` | Tctl limit (°C) |
 | `0x54C` | VDDGFX (V) |
 | `0x550` | GFXTEMP (°C) |
 | `0x558` | GFXCLK (MHz) |
 
-注意 `ppt_*` sysfs 开机未写入时读回内核初始化占位值 `5`；写入后读回最后一次设定值，但 PM table 更新有约 1 秒延迟，因此以 PM table 轮询校验为准。
+注意 `ppt_*` sysfs 开机未写入时读回内核初始化占位值 `5`；写入后读回最后一次设定值，但 PM table 更新有约 1 秒延迟，因此以 PM table 轮询校验为准。其中 `ppt_apu_sppt` sysfs 硬上限 130W（超过返回 EINVAL），要设 140W 必须走 SMU MP1 `0x23`，以 PM table `0x018` 校验。
 
 ## 3. SMU 命令（ryzen_smu sysfs）
 
@@ -38,7 +39,8 @@
 | GPU CO 写 | `rsmu` | `0x1F` | `((0x100000 if m<0 else 0) + m) & 0xFFFF` |
 | GPU CO 读 | `rsmu` | `0x20` | `smu_args[0]` 转有符号 |
 | CPU 全核 CO 写 | `mp1` | `0x4C` | `(0x100000 - steps) & 0xFFFFFFFF` |
-| Tctl 温度墙 | `mp1` | `0x19` | 摄氏度整数 |
+| Tctl 温度墙 | `mp1_smu` | `0x19` | 摄氏度整数 |
+| APU slow 功耗墙 | `mp1_smu` | `0x23` | 毫瓦（140W → `140000`），对应 G-Helper `SetApuSlow` |
 
 GPU CO 编码示例：`0→0x0000`、`-10→0xFFF6`、`-20→0xFFEC`、`-22→0xFFEA`、`-26→0xFFE6`。以脚本 `gpu_margin_arg()` 为准。
 
