@@ -58,3 +58,11 @@ pwm_enable       : pwm1=1 pwm2=1
 - 配置文件由 JSON 改为纯 shell 变量（`KEY=VALUE`），`source` 加载，无需 Python json 模块
 - 状态记录改为 `/var/lib/gz302ea-ctrl/state.conf`；`install.sh` 自动清理旧 `.py`、旧 `state.json` 与 `__pycache__`
 - 参数与行为不变：performance、PPT/APU 140W、CPU CO -40、GPU CO -10、Tctl 99°C、Windows 风扇曲线
+
+## 2026-12-23 交互式 TUI 菜单
+
+- 新增 `gz302ea-menu.sh`（安装为 `/usr/local/sbin/gz302ea-menu`），布局仿 G-Helper、操作仿 make menuconfig，零 Python 依赖
+- 五个页面：模式（三档预设切换与保存）、CPU（CO / Tctl / 调度器）、GPU（CO + 实时电压频率温度）、功耗（SPL/sPPT/fPPT / APU slow）、风扇（CPU/GPU 各 8 点曲线编辑、全速、恢复）
+- 键盘：↑↓选择、←→调整、Enter 应用、F1-F5/Tab 切页、A 全部应用、S 保存配置、F 全速、R 恢复、Q/Esc 退出
+- 配置文件扩展为三档预设（`PERF_*` / `BAL_*` / `QUIET_*`），性能档默认值与当前固化参数完全一致；`gz302ea-ctrl.sh` 按 `MODE` 自动解析对应档位，兼容旧扁平配置
+- 本地已通过 `bash -n` 与全五页键盘模拟渲染测试；尚未部署到 395（按用户要求等服务器空闲）

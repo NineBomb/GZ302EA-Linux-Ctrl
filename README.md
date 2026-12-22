@@ -48,6 +48,27 @@ sudo /usr/local/sbin/gz302ea-ctrl.sh reset               # 恢复安全默认
 sudo sh uninstall.sh                                     # 卸载并恢复
 ```
 
+## 交互式菜单（推荐）
+
+```bash
+sudo gz302ea-menu
+```
+
+仿 G-Helper 布局 + make menuconfig 操作方式，全键盘控制，零 Python 依赖：
+
+| 按键 | 功能 |
+|---|---|
+| `↑↓` / `j k` | 选择条目 |
+| `←→` / `h l` | 调整数值（CO 步长 1、PPT 步长 5W、风扇 PWM 步长 5） |
+| `Enter` | 应用当前条目 / 切换档位 / 应用曲线 |
+| `F1~F5` 或 `Tab` | 切换页面：模式 / CPU / GPU / 功耗 / 风扇 |
+| `A` | 应用全部配置（含档位、功耗、CO、温度墙、风扇曲线） |
+| `S` | 保存当前配置到 `/etc/gz302ea-ctrl.conf`（开机生效） |
+| `F` / `R` | 风扇全速 / 恢复出厂曲线 |
+| `Q` 或 `Esc` | 退出 |
+
+三档预设（静音 / 均衡 / 性能）在「模式」页切换，各自有独立的功耗墙与风扇曲线；CPU/GPU CO 与 Tctl 三档共用。菜单里调整后按 `S` 即永久固化，无需手改配置文件。
+
 配置文件：`/etc/gz302ea-ctrl.conf`（纯 shell 变量，可直接编辑，无需 JSON 解析器）。
 状态记录：`/var/lib/gz302ea-ctrl/state.conf`（记录最近写入的 CPU/GPU CO）。
 日志：`/var/log/gz302ea-ctrl.log`。

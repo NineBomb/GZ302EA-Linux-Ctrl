@@ -29,7 +29,8 @@ rm -rf /usr/local/sbin/__pycache__ /var/lib/gz302ea-ctrl/state.json
 
 echo "==> 安装主程序与配置"
 install -m 755 "$SRC/gz302ea-ctrl.sh" /usr/local/sbin/gz302ea-ctrl.sh
-rm -f /usr/local/sbin/gz302ea-ctrl.py   # 移除旧 Python 版
+install -m 755 "$SRC/gz302ea-menu.sh" /usr/local/sbin/gz302ea-menu
+rm -f /usr/local/sbin/gz302ea-ctrl.py /usr/local/sbin/gz302ea-menu.py   # 移除旧 Python 版
 [ -f /etc/gz302ea-ctrl.conf ] && cp -a /etc/gz302ea-ctrl.conf /etc/gz302ea-ctrl.conf.bak
 install -m 644 "$SRC/config.conf" /etc/gz302ea-ctrl.conf
 install -m 644 "$SRC/systemd/gz302ea-ctrl.service" /etc/systemd/system/gz302ea-ctrl.service

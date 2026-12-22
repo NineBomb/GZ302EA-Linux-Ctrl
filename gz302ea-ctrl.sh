@@ -34,18 +34,48 @@ PM_GFXTEMP=0x550
 PM_GFXCLK=0x558
 
 # 默认值（可被配置文件覆盖）
+MODE=performance
 PROFILE=performance
 GOVERNOR=performance
 EPP=performance
-PPT_WATTS=140
-APU_PPT_WATTS=140
 CPU_CO=-40
 GPU_CO=-10
 TCTL=99
+PPT_WATTS=140
+APU_PPT_WATTS=140
 FAN_CPU_T="39 49 58 65 73 82 90 103"
 FAN_CPU_P="0 0 0 23 74 178 255 255"
 FAN_GPU_T="39 49 59 66 75 83 90 100"
 FAN_GPU_P="0 0 0 18 82 186 255 255"
+
+# 三档预设默认值（配置可覆盖）
+PERF_PPT_WATTS=140;       PERF_APU_PPT_WATTS=140
+PERF_FAN_CPU_T="$FAN_CPU_T"; PERF_FAN_CPU_P="$FAN_CPU_P"
+PERF_FAN_GPU_T="$FAN_GPU_T"; PERF_FAN_GPU_P="$FAN_GPU_P"
+BAL_PPT_WATTS=100;        BAL_APU_PPT_WATTS=80
+BAL_FAN_CPU_T="$FAN_CPU_T";  BAL_FAN_CPU_P="0 0 0 0 23 74 178 255"
+BAL_FAN_GPU_T="$FAN_GPU_T";  BAL_FAN_GPU_P="0 0 0 0 18 82 186 255"
+QUIET_PPT_WATTS=65;       QUIET_APU_PPT_WATTS=45
+QUIET_FAN_CPU_T="$FAN_CPU_T"; QUIET_FAN_CPU_P="0 0 0 0 0 23 74 178"
+QUIET_FAN_GPU_T="$FAN_GPU_T"; QUIET_FAN_GPU_P="0 0 0 0 0 23 74 178"
+
+# 根据 MODE 解析对应档位的功耗与风扇曲线（兼容旧版扁平配置）
+resolve_mode() {
+  local pfx v
+  case "$MODE" in
+    performance) pfx=PERF ;;
+    balanced)    pfx=BAL ;;
+    quiet)       pfx=QUIET ;;
+    *) pfx=PERF ;;
+  esac
+  PROFILE=$MODE
+  for v in PPT_WATTS APU_PPT_WATTS FAN_CPU_T FAN_CPU_P FAN_GPU_T FAN_GPU_P; do
+    local key="${pfx}_${v}"
+    if [[ -n "${!key:-}" ]]; then
+      printf -v "$v" '%s' "${!key}"
+    fi
+  done
+}
 
 log() {
   local line
@@ -65,9 +95,29 @@ wr() {
 }
 
 load_conf() {
-  [[ -f "$CONF" ]] || return 0
+  [[ -f "$CONF" ]] || { resolve_mode; return 0; }
   # shellcheck disable=SC1090
   source "$CONF" || die "配置文件 $CONF 加载失败"
+  resolve_mode
+}
+
+# 将当前内存中的配置写回配置文件（供菜单「保存配置」使用）
+save_conf() {
+  local f=${1:-$CONF}
+  {
+    printf '# GZ302EA-Linux-Ctrl 配置文件（纯 shell 变量，菜单可键盘编辑）\n'
+    printf 'MODE=%s\nGOVERNOR=%s\nEPP=%s\n' "$MODE" "$GOVERNOR" "$EPP"
+    printf 'CPU_CO=%s\nGPU_CO=%s\nTCTL=%s\n' "$CPU_CO" "$GPU_CO" "$TCTL"
+    printf 'PERF_PPT_WATTS=%s\nPERF_APU_PPT_WATTS=%s\n' "$PERF_PPT_WATTS" "$PERF_APU_PPT_WATTS"
+    printf 'PERF_FAN_CPU_T="%s"\nPERF_FAN_CPU_P="%s"\n' "$PERF_FAN_CPU_T" "$PERF_FAN_CPU_P"
+    printf 'PERF_FAN_GPU_T="%s"\nPERF_FAN_GPU_P="%s"\n' "$PERF_FAN_GPU_T" "$PERF_FAN_GPU_P"
+    printf 'BAL_PPT_WATTS=%s\nBAL_APU_PPT_WATTS=%s\n' "$BAL_PPT_WATTS" "$BAL_APU_PPT_WATTS"
+    printf 'BAL_FAN_CPU_T="%s"\nBAL_FAN_CPU_P="%s"\n' "$BAL_FAN_CPU_T" "$BAL_FAN_CPU_P"
+    printf 'BAL_FAN_GPU_T="%s"\nBAL_FAN_GPU_P="%s"\n' "$BAL_FAN_GPU_T" "$BAL_FAN_GPU_P"
+    printf 'QUIET_PPT_WATTS=%s\nQUIET_APU_PPT_WATTS=%s\n' "$QUIET_PPT_WATTS" "$QUIET_APU_PPT_WATTS"
+    printf 'QUIET_FAN_CPU_T="%s"\nQUIET_FAN_CPU_P="%s"\n' "$QUIET_FAN_CPU_T" "$QUIET_FAN_CPU_P"
+    printf 'QUIET_FAN_GPU_T="%s"\nQUIET_FAN_GPU_P="%s"\n' "$QUIET_FAN_GPU_T" "$QUIET_FAN_GPU_P"
+  } > "$f" || die "保存配置失败: $f"
 }
 
 save_state() {
@@ -433,4 +483,6 @@ main() {
   esac
 }
 
-main "$@"
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+  main "$@"
+fi
