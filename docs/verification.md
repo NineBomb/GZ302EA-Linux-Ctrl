@@ -30,3 +30,16 @@ pwm_enable       : pwm1=1 pwm2=1
 1. PPT 写入后 PM table 更新有约 1 秒延迟 → 改为轮询最多 6 秒校验。
 2. MP1 sysfs 节点名误写为 `mp1_cmd` → 修正为 `mp1_smu_cmd`。
 3. `ppt_*` sysfs 开机读回占位值 `5`，写入后读回最后设定值；以 PM table 为准，已同步修正文档措辞。
+4. `install.sh` 用 `systemctl enable --now` 对已运行服务不会重新应用 → 改为 `systemctl restart`。
+5. `ppt_apu_sppt` sysfs 硬上限 130W（140W 返回 EINVAL）→ 改用 SMU MP1 `0x23`（mW）直写，PM table `0x018` 校验 140.0W。
+
+## 2026-12-23 参数调整与旧服务清理（commit `45f889d`）
+
+- `cpu_co`: `-44` → **`-55`**
+- `apu_ppt_watts`: 新增 **140W**（MP1 `0x23` → `140000` mW，PM table `0x018` = 140.0W）
+- 其余参数不变（SPL/fPPT/sPPT 140W、GPU CO -20、Tctl 99°C、performance 档、Windows 风扇曲线）
+- 清理旧服务与脚本（先备份到 `/root/gz302ea-ctrl-legacy-backup`）：
+  `asus-performance-mode.service`、`asus-fan-curve.service`、`asus-uv.service`、`cpufreq-performance.service`、
+  `/usr/local/sbin/asus-fan-curve.sh`、`/usr/local/sbin/asus-uv.py`、`/usr/local/sbin/gh_uv.py`、`/etc/asus-fan-curve.backup`
+- 注：清理 `cpufreq-performance.service` 时其 `ExecStop` 会把 governor/EPP 写回 `powersave/balance_performance`，
+  因此 `install.sh` 必须在新旧服务切换后 `restart gz302ea-ctrl.service` 重新应用 performance。
