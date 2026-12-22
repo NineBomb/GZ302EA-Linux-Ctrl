@@ -27,7 +27,7 @@
 | `0x550` | GFXTEMP (°C) |
 | `0x558` | GFXCLK (MHz) |
 
-注意 `ppt_*` sysfs 读回恒为内核初始化占位值 `5`，不能作为写入成功判据。
+注意 `ppt_*` sysfs 开机未写入时读回内核初始化占位值 `5`；写入后读回最后一次设定值，但 PM table 更新有约 1 秒延迟，因此以 PM table 轮询校验为准。
 
 ## 3. SMU 命令（ryzen_smu sysfs）
 

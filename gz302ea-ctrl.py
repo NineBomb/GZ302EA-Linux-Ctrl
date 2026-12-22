@@ -251,12 +251,18 @@ def set_ppt(watts, dry=False):
         write_text(ASUS_WMI + "/" + name, watts, dry=dry)
     if dry:
         return True
-    time.sleep(0.3)
-    limits = {
-        "SPL": pm_float(PM_STAPM_LIMIT),
-        "fPPT": pm_float(PM_FAST_LIMIT),
-        "sPPT": pm_float(PM_SLOW_LIMIT),
-    }
+    # PM table 更新有延迟，轮询等待最多 6 秒
+    limits = {}
+    deadline = time.time() + 6.0
+    while time.time() < deadline:
+        limits = {
+            "SPL": pm_float(PM_STAPM_LIMIT),
+            "fPPT": pm_float(PM_FAST_LIMIT),
+            "sPPT": pm_float(PM_SLOW_LIMIT),
+        }
+        if all(v is not None and abs(v - watts) <= 2.0 for v in limits.values()):
+            break
+        time.sleep(0.25)
     for k, v in limits.items():
         if v is None or abs(v - watts) > 2.0:
             raise CtlError("PPT %s 校验失败: 目标 %dW，PM table=%s" % (k, watts, v))
@@ -408,7 +414,7 @@ def cmd_status(cfg):
         print("  governor / EPP   : %s / %s"
               % (read_text(gov[0] + "/scaling_governor"),
                  read_text(gov[0] + "/energy_performance_preference")))
-    print("  PPT (asus-wmi)   : SPL=%s sPPT=%s fPPT=%s  [sysfs 读回恒为占位值 5，以 PM table 为准]"
+    print("  PPT (asus-wmi)   : SPL=%s sPPT=%s fPPT=%s  [开机未写入时为占位值 5，以 PM table 为准]"
           % tuple(read_text(ASUS_WMI + "/" + k) for k in
                   ("ppt_pl1_spl", "ppt_pl2_sppt", "ppt_fppt")))
     print("  PPT (PM table)   : limit SPL=%.1fW fPPT=%.1fW sPPT=%.1fW | 当前 %.1fW"
