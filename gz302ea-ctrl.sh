@@ -94,10 +94,44 @@ wr() {
   printf '%s' "$2" > "$1" 2>/dev/null || die "写入 $1 失败（需要 root？）"
 }
 
+jget() { sed -n "s/.*\"$1\"[[:space:]]*:[[:space:]]*\([^,}]*\).*/\1/p" | head -1 | tr -d ' "'; }
+jarr() { sed -n "s/.*\"$1\"[[:space:]]*:[[:space:]]*\[\([^]]*\)\].*/\1/p" | head -1 | tr -d '"' | tr ',' ' '; }
+
+# 只读兼容旧版 JSON 配置（无需 python/sed 以外依赖，也不改写原文件）
+load_legacy_json() {
+  local txt
+  txt=$(cat "$1")
+  local k
+  for k in mode governor epp ppt_watts apu_ppt_watts cpu_co gpu_co tctl; do
+    local v
+    v=$(printf '%s\n' "$txt" | jget "$k")
+    [[ -n "$v" ]] && printf -v "${k^^}" '%s' "$v"
+  done
+  local v
+  v=$(printf '%s\n' "$txt" | sed -n '/"fan_cpu"/,/}/p' | jarr temp)
+  [[ -n "$v" ]] && FAN_CPU_T=$v
+  v=$(printf '%s\n' "$txt" | sed -n '/"fan_cpu"/,/}/p' | jarr pwm)
+  [[ -n "$v" ]] && FAN_CPU_P=$v
+  v=$(printf '%s\n' "$txt" | sed -n '/"fan_gpu"/,/}/p' | jarr temp)
+  [[ -n "$v" ]] && FAN_GPU_T=$v
+  v=$(printf '%s\n' "$txt" | sed -n '/"fan_gpu"/,/}/p' | jarr pwm)
+  [[ -n "$v" ]] && FAN_GPU_P=$v
+  PERF_PPT_WATTS=$PPT_WATTS
+  PERF_APU_PPT_WATTS=$APU_PPT_WATTS
+  PERF_FAN_CPU_T=$FAN_CPU_T; PERF_FAN_CPU_P=$FAN_CPU_P
+  PERF_FAN_GPU_T=$FAN_GPU_T; PERF_FAN_GPU_P=$FAN_GPU_P
+}
+
 load_conf() {
   [[ -f "$CONF" ]] || { resolve_mode; return 0; }
-  # shellcheck disable=SC1090
-  source "$CONF" || die "配置文件 $CONF 加载失败"
+  local first
+  first=$(grep -m1 '^[[:space:]]*[^[:space:]#]' "$CONF" 2>/dev/null || true)
+  if [[ "$first" == \{* ]]; then
+    load_legacy_json "$CONF"
+  else
+    # shellcheck disable=SC1090
+    source "$CONF" || die "配置文件 $CONF 加载失败"
+  fi
   resolve_mode
 }
 
