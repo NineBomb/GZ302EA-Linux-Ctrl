@@ -191,7 +191,7 @@ smu() {
   (( DRY )) && { log "DRY-RUN SMU $ch cmd=0x$(printf '%02x' "$cmd") arg0=0x$(printf '%08x' "$((arg0 & 0xFFFFFFFF))")"; printf '1'; return 0; }
   a0=$((arg0 & 255)); a1=$(((arg0 >> 8) & 255)); a2=$(((arg0 >> 16) & 255)); a3=$(((arg0 >> 24) & 255))
   h=$(printf '%02x%02x%02x%02x' "$a0" "$a1" "$a2" "$a3")
-  printf '%b%s' "\x${h:0:2}\x${h:2:2}\x${h:4:2}\x${h:6:2}" "$zeros" > "$SMU_DIR/smu_args" 2>/dev/null \
+  printf '%b%b' "\x${h:0:2}\x${h:2:2}\x${h:4:2}\x${h:6:2}" "$zeros" > "$SMU_DIR/smu_args" 2>/dev/null \
     || die "权限不足，无法写 $SMU_DIR/smu_args（需要 root）"
   h=$(printf '%02x' "$cmd")
   printf '%b\x00\x00\x00' "\x$h" > "$SMU_DIR/${ch}_cmd" 2>/dev/null \
