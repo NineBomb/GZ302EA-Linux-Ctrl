@@ -1,0 +1,32 @@
+# 部署与验收记录
+
+## 2026-12-23 首次部署
+
+- 仓库：`https://github.com/NineBomb/GZ302EA-Linux-Ctrl`（main `86097c2`）
+- 目标机：GZ302EA / Ryzen AI MAX+ 395，Arch Linux `7.3.9-arch1-1`
+- 目标机已安装 `git 2.56.1`，克隆于 `/home/llmuser/GZ302EA-Linux-Ctrl`，与 `origin/main` 同步
+
+### 安装动作
+- `install.sh` 停用并禁用 `asus-performance-mode.service`、`asus-fan-curve.service`、`asus-uv.service`
+- 安装 `/usr/local/sbin/gz302ea-ctrl.py`、`/etc/gz302ea-ctrl.conf`、`/etc/systemd/system/gz302ea-ctrl.service`
+- `gz302ea-ctrl.service`：`enabled` + `active`，`After=systemd-modules-load.service sysinit.target`，`Before=multi-user.target`，启动前等待 `ryzen_smu` sysfs 就绪
+- 出厂风扇曲线自动备份到 `/etc/gz302ea-ctrl.fan.backup`
+- 未重启机器（llama-server 正在提供 LLM 服务，避免干扰），通过 `systemctl restart gz302ea-ctrl.service` 验证服务启动路径
+
+### 验收读数（`gz302ea-ctrl.py status`）
+
+```
+platform_profile : performance  (ttp=1)
+governor / EPP   : performance / performance
+PPT (PM table)   : limit SPL=140.0W fPPT=140.0W sPPT=140.0W
+Tctl (PM table)  : 99.0°C
+GPU CO           : -20  (arg=0xFFEC)
+pwm_enable       : pwm1=1 pwm2=1
+风扇曲线 CPU     : 39/49/58/65/73/82/90/103°C → 0/0/0/23/74/178/255/255
+风扇曲线 GPU     : 39/49/59/66/75/83/90/100°C → 0/0/0/18/82/186/255/255
+```
+
+### 部署中发现并修复的问题
+1. PPT 写入后 PM table 更新有约 1 秒延迟 → 改为轮询最多 6 秒校验。
+2. MP1 sysfs 节点名误写为 `mp1_cmd` → 修正为 `mp1_smu_cmd`。
+3. `ppt_*` sysfs 开机读回占位值 `5`，写入后读回最后设定值；以 PM table 为准，已同步修正文档措辞。
