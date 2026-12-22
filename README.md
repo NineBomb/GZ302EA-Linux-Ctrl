@@ -1,0 +1,60 @@
+# GZ302EA-Linux-Ctrl
+
+ASUS ROG Flow Z13 (GZ302EA) / Ryzen AI MAX+ 395 (Strix Halo) / Radeon 8060S 的 Linux 开机性能、功耗与风扇控制。
+
+**当前为单档（performance）版本**：开机一次性完成档位、CPU governor/EPP、PPT、CPU/GPU Curve Optimizer、Tctl 温度墙和风扇曲线设置，替代原先分散的 `asus-performance-mode.service`、`asus-fan-curve.service`、`asus-uv.service`。
+
+## 当前默认参数
+
+| 项目 | 值 | 依据 |
+|---|---|---|
+| `platform_profile` | `performance` | 同步 amd-pmf + asus-wmi 两个 provider；直写 `throttle_thermal_policy` 会导致聚合值 `custom` |
+| governor / EPP | `performance` | 32 线程 CoreMark 实测 |
+| PPT (SPL / sPPT / fPPT) | **140 W** | 性能档设定；99°C 温度墙下实测散热上限约 127–129W |
+| CPU CO | `-44` | MP1 `0x4C`，CoreMark +10.7%，0 CRC 错误 |
+| GPU CO | **`-20`** | PSMU `0x1F`，满频 2900MHz 精测每步 -6.06mV，安全边界 -26（保留余量） |
+| Tctl 温度墙 | `99 °C` | MP1 `0x19` |
+| 风扇曲线 | Windows G-Helper 参数换算 | CPU 39/49/58/65/73/82/90/103°C → 0/0/0/9/29/70/100/100%；GPU 39/49/59/66/75/83/90/100°C → 0/0/0/7/32/73/100/100%；`pwm_enable=1` |
+
+## 前置条件
+
+- Arch Linux，内核带 `asus-wmi` / `asus_custom_fan_curve` / `ryzen_smu` 驱动
+- `ryzen_smu` 模块开机自动加载（`/etc/modules-load.d/ryzen_smu.conf` 内容为 `ryzen_smu`）
+- Python 3（仅标准库），root 权限
+
+## 安装
+
+```bash
+git clone https://github.com/NineBomb/GZ302EA-Linux-Ctrl.git
+cd GZ302EA-Linux-Ctrl
+sudo sh install.sh
+```
+
+`install.sh` 会停用并禁用原有 3 个服务，安装单一 `gz302ea-ctrl.service` 并立即生效。首次应用前自动备份出厂风扇曲线到 `/etc/gz302ea-ctrl.fan.backup`。
+
+## 常用命令
+
+```bash
+sudo /usr/local/sbin/gz302ea-ctrl.py status              # 只读总览
+sudo /usr/local/sbin/gz302ea-ctrl.py apply               # 按配置重新应用
+sudo /usr/local/sbin/gz302ea-ctrl.py apply --dry-run     # 只打印将执行的操作
+sudo /usr/local/sbin/gz302ea-ctrl.py smu gpu-co -22      # 单独调 GPU CO（限 -26..0）
+sudo /usr/local/sbin/gz302ea-ctrl.py smu ppt 120         # 单独调 PPT
+sudo /usr/local/sbin/gz302ea-ctrl.py fan full            # 临时风扇全速（调试用）
+sudo /usr/local/sbin/gz302ea-ctrl.py fan restore         # 恢复出厂曲线
+sudo /usr/local/sbin/gz302ea-ctrl.py reset               # 恢复安全默认
+sudo sh uninstall.sh                                     # 卸载并恢复
+```
+
+配置文件：`/etc/gz302ea-ctrl.conf`（JSON）。日志：`/var/log/gz302ea-ctrl.log`。
+
+## 重要注意
+
+1. **GPU CO 硬钳制 `-26..0`**：满频 2900MHz 下 -27 会导致运算出错黑屏/死机；-44 为早期未满频误判，不可使用。
+2. **禁止在 GPU 满载时修改 CO**：服务在开机早期 GPU 空闲时执行；运行时手动改 CO 请先停止 GPU 负载。
+3. **PPT sysfs 读回恒为 5**：`asus-wmi` 的 `ppt_*` 写入有效但读回为内核占位值，脚本通过 PM table `0x000/0x008/0x010` 校验实际功率墙。
+4. **温度读取**：CPU 真温度是 `k10temp/temp1_input`（Tctl），`amdgpu/temp1_input` 是 GPU 温度。
+5. **风扇延迟生效**：曲线写入后 EC 约 30 秒才完全响应，低温时 EC 有强制停转下限。
+6. `ryzen_smu` 对未知命令也可能返回 `0x01`，因此所有关键写入均做「写入 + 读回」校验，失败即报错退出。
+
+详细命令与偏移见 `docs/smu-reference.md`。
