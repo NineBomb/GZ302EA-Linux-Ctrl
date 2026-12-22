@@ -43,3 +43,10 @@ pwm_enable       : pwm1=1 pwm2=1
   `/usr/local/sbin/asus-fan-curve.sh`、`/usr/local/sbin/asus-uv.py`、`/usr/local/sbin/gh_uv.py`、`/etc/asus-fan-curve.backup`
 - 注：清理 `cpufreq-performance.service` 时其 `ExecStop` 会把 governor/EPP 写回 `powersave/balance_performance`，
   因此 `install.sh` 必须在新旧服务切换后 `restart gz302ea-ctrl.service` 重新应用 performance。
+
+## 2026-12-23 永久固化 CO 参数
+
+- `cpu_co`: `-55` → **`-40`**（永久写入 `config.conf` 与 `/etc/gz302ea-ctrl.conf`）
+- `gpu_co`: `-20` → **`-10`**（永久写入 `config.conf` 与 `/etc/gz302ea-ctrl.conf`）
+- 其余参数不变（performance、PPT/APU 140W、Tctl 99°C、风扇曲线）
+- `status` 改为显示 GPU CO 实际读回值与 CPU CO 最近写入记录（`/var/lib/gz302ea-ctrl/state.json`），便于后续继续调参核实

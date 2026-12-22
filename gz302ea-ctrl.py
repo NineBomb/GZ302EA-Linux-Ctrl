@@ -8,7 +8,7 @@ ASUS ROG Flow Z13 (GZ302EA) / Ryzen AI MAX+ 395 (Strix Halo) Linux 开机性能�
   - platform_profile = performance （同步 amd-pmf + asus-wmi 两个 provider）
   - CPU governor / EPP = performance
   - PPT (SPL / sPPT / fPPT) = 140 W，APU PPT (ppt_apu_sppt) = 140 W
-  - CPU CO = -55，GPU CO = -20，Tctl = 99 °C  （ryzen_smu sysfs）
+  - CPU CO = -40，GPU CO = -10，Tctl = 99 °C  （ryzen_smu sysfs）
   - CPU/GPU 8 点风扇曲线（Windows G-Helper 参数换算），pwm_enable = 1
 
 所有数值均来自本机实测；GPU CO 硬钳制在 -26..0（满频 2900MHz 极限 -26，-27 会失稳）。
@@ -59,8 +59,8 @@ DEFAULTS = {
     "epp": "performance",
     "ppt_watts": 140,
     "apu_ppt_watts": 140,
-    "cpu_co": -55,
-    "gpu_co": -20,
+    "cpu_co": -40,
+    "gpu_co": -10,
     "tctl": 99,
     "fan_cpu": {
         "temp": [39, 49, 58, 65, 73, 82, 90, 103],
