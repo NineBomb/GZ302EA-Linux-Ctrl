@@ -5,8 +5,8 @@ set -e
 
 SRC=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 
-echo "==> 停用并清理旧的分散服务与脚本（先备份到 $BACKUP）"
 BACKUP=/root/gz302ea-ctrl-legacy-backup
+echo "==> 停用并清理旧的分散服务与脚本（先备份到 $BACKUP）"
 mkdir -p "$BACKUP"
 for s in asus-performance-mode.service asus-fan-curve.service asus-uv.service cpufreq-performance.service; do
   if systemctl list-unit-files "$s" >/dev/null 2>&1; then
@@ -35,6 +35,7 @@ install -m 644 "$SRC/systemd/gz302ea-ctrl.service" /etc/systemd/system/gz302ea-c
 
 echo "==> 启用并启动服务"
 systemctl daemon-reload
-systemctl enable --now gz302ea-ctrl.service
+systemctl enable gz302ea-ctrl.service
+systemctl restart gz302ea-ctrl.service
 echo "==> 完成"
 /usr/local/sbin/gz302ea-ctrl.py status

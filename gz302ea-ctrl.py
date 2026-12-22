@@ -448,6 +448,7 @@ def cmd_status(cfg):
              pm_float(PM_SLOW_LIMIT) or 0, pm_float(PM_STAPM_VALUE) or 0))
     print("  Tctl (PM table)  : %.1f°C" % (pm_float(PM_TCTL_LIMIT) or 0))
     if os.path.isfile(SMU_DIR + "/smu_args"):
+        print("  CPU CO           : %d  (MP1 0x4C，无读回命令，以配置为准)" % cfg["cpu_co"])
         print("  GPU CO           : %d  (arg=0x%04X)" % (get_gpu_co(), gpu_margin_arg(cfg["gpu_co"])))
         print("  GPU              : %.4fV  %.0fMHz  %.1f°C"
               % (pm_float(PM_VDDGFX) or 0, pm_float(PM_GFXCLK) or 0, pm_float(PM_GFXTEMP) or 0))
