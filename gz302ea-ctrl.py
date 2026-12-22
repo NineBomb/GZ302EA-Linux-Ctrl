@@ -225,7 +225,7 @@ def set_gpu_co(margin, dry=False):
 def set_cpu_co(margin, dry=False):
     margin = clamp("cpu_co", margin)
     arg = (0x100000 - ((-margin) & 0xFFFFFFFF)) & 0xFFFFFFFF
-    rsp = smu(MP1_SET_CPU_CO_ALL, arg, "mp1", dry=dry)
+    rsp = smu(MP1_SET_CPU_CO_ALL, arg, "mp1_smu", dry=dry)
     if not dry:
         log("CPU CO = %d (MP1 0x4C arg=0x%08X, rsp=0x%02X, 无专用读回命令)" % (margin, arg, rsp))
     return True
@@ -233,7 +233,7 @@ def set_cpu_co(margin, dry=False):
 
 def set_tctl(temp, dry=False):
     temp = clamp("tctl", temp)
-    rsp = smu(MP1_SET_TCTL, temp, "mp1", dry=dry)
+    rsp = smu(MP1_SET_TCTL, temp, "mp1_smu", dry=dry)
     if dry:
         return True
     time.sleep(0.2)
