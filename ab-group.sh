@@ -94,7 +94,18 @@ apply_group() {
         log "G4: ryzen_smu 直写 CO -40/-10 Tctl 99 APU 97" ;;
     G5) B0_reset
         echo performance > /sys/firmware/acpi/platform_profile
-        log "G5: platform_profile=performance (ttp=1) 阳性对照" ;;
+        log "G5/G7: 仅 platform_profile=performance (ttp=1)，其余全默认" ;;
+    G6) B0_reset
+        echo 93  > "$WMI/ppt_pl1_spl"
+        echo 97  > "$WMI/ppt_fppt"
+        echo 105 > "$WMI/ppt_pl2_sppt"
+        echo 97  > "$WMI/ppt_apu_sppt"
+        sleep 0.5
+        echo 86 > "$WMI/ppt_pl1_spl"
+        echo 86 > "$WMI/ppt_fppt"
+        echo 70 > "$WMI/ppt_pl2_sppt"
+        echo 70 > "$WMI/ppt_apu_sppt"
+        log "G6: PPT 写 93/97/105/97 后恢复默认 86/86/70/70（区分数值 vs 写入动作）" ;;
     *) log "未知分组: $GRP"; exit 1 ;;
   esac
 }
