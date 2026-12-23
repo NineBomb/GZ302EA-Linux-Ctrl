@@ -18,6 +18,8 @@ ASUS ROG Flow Z13 (GZ302EA) / Ryzen AI MAX+ 395 (Strix Halo) / Radeon 8060S (gfx
 
 **实测对比**：G10（零 SMU 写）2192.9/1952.1/1817.4/2208.0 tok/s，稳定；任何额外经 `ryzen_smu` 或 `asus-wmi ALIB(0x0C)` 写 SMU 的方案约快 15%，但均在压力后空闲窗口硬锁。本仓库的 `gz302ea-ctrl.sh` / `gz302ea-menu` **仅作为研究与调试工具保留，不建议在本机生产启用**，直到 AMD 修复或 BIOS/PMFW 升级。
 
+上游依据：AMD Mario Limonciello 确认的 gfx1151 SMU command serialization race（`drm/amd work_items/51712`）、Red Hat BZ #2457514、Framework Wiki Variant 2、RyzenAdj #372（FlyGoat 确认「无法检测该竞态」）、CVE-2026-138828（asus-wmi 并发评估竞态）、以及 ASUS `\_SB.A018` 无超时 SMU 等待循环。详见 `395-SMU竞态-深度分析报告.md` §9。
+
 以下为逐项触发实测（重启 = FAIL）：
 
 | 严禁操作 | 路径 | 实测 |
