@@ -93,3 +93,7 @@ pwm_enable       : pwm1=1 pwm2=1
 - 其余（档位、风扇曲线、服务与脚本）不变
 - **Windows/Linux 差异最终结论**：G-Helper 界面与 WMI DSTS 显示的是配置值（93/97/105），而本机 SMU 固件的有效 SPL 被钳制为 fPPT（实测 MP1 `0x14` 与 PSMU `0x31` 写入无效，MP1 `0x16` 会把 SPL 拉到 fPPT）。Linux 采用完全相同写入（A3→A0→C1 + MP1 `0x15`/`0x16`），配置读回 `93/105/97`，PM table 有效 `97/97/105`，与 Windows 实际硬件行为一致；脚本校验接受该钳制并在日志提示。
 - 修复 `save_state` 误 `source` 状态文件覆盖配置中 `GPU_CO` 的问题；实机读回 GPU CO -5 正确
+
+## 2026-12-23 APU slow 降至 97W
+
+- 性能档 `PERF_APU_PPT_WATTS`：`140` → **`97`**（`ppt_apu_sppt` sysfs 与 SMU MP1 `0x23` 同步写入），其余参数不变
