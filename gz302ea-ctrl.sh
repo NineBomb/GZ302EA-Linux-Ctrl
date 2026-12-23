@@ -238,14 +238,18 @@ get_gpu_co() {
 }
 
 set_gpu_co() {
-  local m=$1 arg rsp rb
+  local m=$1 arg rsp rb i
   m=$(clamp gpu_co "$m")
   arg=$(( ((m < 0 ? 0x100000 : 0) + m) & 0xFFFF ))
-  rsp=$(smu "$RSMU_SET_GPU_CO" "$arg" rsmu)
   (( DRY )) && return 0
-  sleep 0.4
-  rb=$(get_gpu_co)
-  (( rb == m )) || die "GPU CO 写回校验失败: 目标 $m，读回 $rb (rsp=$rsp)"
+  for (( i = 0; i < 3; i++ )); do
+    rsp=$(smu "$RSMU_SET_GPU_CO" "$arg" rsmu)
+    sleep 0.4
+    rb=$(get_gpu_co)
+    (( rb == m )) && break
+    sleep 0.3
+  done
+  (( rb == m )) || die "GPU CO 写回校验失败: 目标 $m，读回 $rb (rsp=$rsp, 3 次重试)"
   save_state gpu "$m"
   log "GPU CO = $m (arg=0x$(printf '%04x' "$arg"), 读回 OK)"
 }
