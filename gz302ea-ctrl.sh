@@ -291,8 +291,9 @@ set_ppt() {
   smu 0x16 "$((p_w * 1000))" mp1_smu >/dev/null
   for (( i = 0; i < 24; i++ )); do
     s=$(pm_milli "$PM_STAPM_LIMIT"); f=$(pm_milli "$PM_FAST_LIMIT"); p=$(pm_milli "$PM_SLOW_LIMIT")
-    if (( $(abs "$((f - f_w * 1000))") <= 2000 && $(abs "$((p - p_w * 1000))") <= 2000 )) && \
-       (( $(abs "$((s - s_w * 1000))") <= 2000 || $(abs "$((s - f_w * 1000))") <= 2000 )); then
+    # SPL 由 SMU 固件依据 fPPT 与 STAPM 平滑自管（负载下可能瞬态低于 fPPT），
+    # 因此只严格校验 fPPT / sPPT，SPL 仅记录实际值
+    if (( $(abs "$((f - f_w * 1000))") <= 2000 && $(abs "$((p - p_w * 1000))") <= 2000 )); then
       log "PPT SPL=$(fmt_milli "$s")W fPPT=${f_w}W sPPT=${p_w}W (纯 MP1 直写，PM table 校验通过)"
       return 0
     fi
