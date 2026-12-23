@@ -29,7 +29,7 @@ CPU CO=-40, GPU CO=-10, Tctl=99°C, Windows 风扇曲线, governor/EPP=performan
 → FINAL VERDICT: PASS (585s)
   300k_cold=2690.0 / 500k_append=2359.7 / 600k_append=2194.1 / 300k_second_cold=2669.0 tok/s
 ```
-相比保守基线（2184/1940/1807/2190 tok/s）**提升约 +23%**。
+相比保守基线（2184/1940/1807/2190 tok/s）**提升约 +23%**。该次验收时 CO 为 -40/-10；当前已按用户要求固化为 **CPU CO=-55 / GPU CO=-20**（其余参数不变）。
 
 补充建议：根分区 NVMe 清理至 <80%；若未来仍出现 65s I/O error，检查外接 USB 盘 `/mnt/usb`（RTL9210B-CG）与线缆。AMD gfx1151 SMU 竞态（`drm/amd work_items/51712`）与 VPE 电源门控仍是存在的上游隐患，保留 `no_vpe_idle_pg=1` 补丁作为额外防护，但并非本机故障主因。完整证据链与 12 节分析见工作区 `395-SMU竞态-深度分析报告.md`。
 
@@ -43,7 +43,7 @@ CPU CO=-40, GPU CO=-10, Tctl=99°C, Windows 风扇曲线, governor/EPP=performan
 | `ryzen_smu` | 已加载，`gz302ea-ctrl.service` enabled + active | `/etc/modules-load.d/ryzen_smu.conf` |
 | governor / EPP | `performance` | cpufreq |
 | PPT | SPL=93 / fPPT=97 / sPPT=105 / APU=97 W | `asus-wmi` A3/A0/C1/B0 + SMU MP1 |
-| CPU CO / GPU CO | `-40` / `-10` | MP1 `0x4C` / RSMU `0x1F` |
+| CPU CO / GPU CO | `-55` / `-20` | MP1 `0x4C` / RSMU `0x1F` |
 | Tctl 温度墙 | `99 °C` | MP1 `0x19` |
 | 风扇曲线 | Windows G-Helper 参数换算 | WMI `0x00110024/25`，CPU 39/49/58/65/73/82/90/103°C → 0/0/0/9/29/70/100/100%；GPU 39/49/59/66/75/83/90/100°C → 0/0/0/7/32/73/100/100%；`pwm_enable=1` |
 
