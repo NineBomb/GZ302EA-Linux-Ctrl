@@ -86,3 +86,8 @@ pwm_enable       : pwm1=1 pwm2=1
   - 单独写 `ppt_fppt` 会经 EC 连带把 SPL 拉到 fPPT，必须按 DSDT 在 C1 之后补发 **MP1 `0x4A` = SPL×1000 mW** 才能独立固定 SPL；实测 `MP1 0x4A(97000)` 返回 OK，SPL≈97.5W 与 fPPT=105W、sPPT=110W 共存
   - 脚本 `set_ppt` 已按此顺序实现（A3→A0→C1→MP1 `0x4A`），并保留 SPL 跟随 fPPT 时的明确警告以防其他固件差异
 - **实机验收通过（commit `1f05744`，重启后部署）**：PM table `0x000/0x008/0x010/0x018` 精确读回 **97.0 / 105.0 / 110.0 / 140.0W**，CPU CO -30、GPU CO -10、Tctl 99.0°C、风扇曲线与 `pwm_enable=1` 全部正确，日志无警告，菜单正常启动
+
+## 2026-12-23 参数微调（固化）
+
+- 性能档更新为：`SPL=93W`、`fPPT=97W`、`sPPT=105W`、`APU=140W`、`CPU CO=-30`、`GPU CO=-5`、`Tctl=99°C`
+- 其余（档位、风扇曲线、服务与脚本）不变
