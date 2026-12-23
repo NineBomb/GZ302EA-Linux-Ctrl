@@ -36,14 +36,14 @@ PM_GFXCLK=0x558
 
 # 默认值（可被配置文件覆盖）
 MODE=performance
-SKIP_PLATFORM_PROFILE=1   # 不写 platform_profile / throttle_thermal_policy（避免 ttp=1 竞态）
+SKIP_PLATFORM_PROFILE=0   # 允许写 platform_profile=performance（NVMe D3cold 已禁用后安全）
 PROFILE=performance
 GOVERNOR=performance
 EPP=performance
 CPU_CO=-40
 GPU_CO=-10
 TCTL=99
-SPL_WATTS=97
+SPL_WATTS=93
 FPPT_WATTS=97
 SPPT_WATTS=105
 APU_PPT_WATTS=97
@@ -53,7 +53,7 @@ FAN_GPU_T="39 49 59 66 75 83 90 100"
 FAN_GPU_P="0 0 0 18 82 186 255 255"
 
 # 三档预设默认值（配置可覆盖）
-PERF_SPL_WATTS=97; PERF_FPPT_WATTS=97; PERF_SPPT_WATTS=105; PERF_APU_PPT_WATTS=97
+PERF_SPL_WATTS=93; PERF_FPPT_WATTS=97; PERF_SPPT_WATTS=105; PERF_APU_PPT_WATTS=97
 PERF_FAN_CPU_T="$FAN_CPU_T"; PERF_FAN_CPU_P="$FAN_CPU_P"
 PERF_FAN_GPU_T="$FAN_GPU_T"; PERF_FAN_GPU_P="$FAN_GPU_P"
 BAL_SPL_WATTS=80;  BAL_FPPT_WATTS=90;   BAL_SPPT_WATTS=95;   BAL_APU_PPT_WATTS=80
@@ -287,18 +287,22 @@ set_ppt() {
   else
     s_w=$(clamp spl_watts "$SPL_WATTS"); f_w=$(clamp fppt_watts "$FPPT_WATTS"); p_w=$(clamp sppt_watts "$SPPT_WATTS")
   fi
-  # ⚠️ 严禁写 asus-wmi 的 ppt_* sysfs（A3/A0/C1/B0 经 ALIB(0x0C) 写 MP1，
-  #    实测 G3/G6 在长 Prefill 回落窗口触发整机硬锁，且与数值无关）。
-  #    只走 ryzen_smu MP1 直写：0x15=fPPT、0x16=sPPT；SPL 由 SMU 跟随 fPPT。
+  # 按 G-Helper SetPower() 顺序写 asus-wmi A3(SPL) -> A0(sPPT) -> C1(fPPT)，
+  # 再补发 MP1 0x15(fPPT) / 0x16(sPPT) 确保 SMU 立即生效。
+  # 前提：内核必须带 nvme_core.default_ps_max_latency_us=0（禁用 NVMe D3cold），
+  # 否则根分区 NVMe 唤醒失败会表现为「SMU/整机硬锁」，详见分析报告 §12。
+  wr "$ASUS_WMI/ppt_pl1_spl" "$s_w"
+  wr "$ASUS_WMI/ppt_pl2_sppt" "$p_w"
+  wr "$ASUS_WMI/ppt_fppt" "$f_w"
   (( DRY )) && return 0
+  sleep 0.3
   smu 0x15 "$((f_w * 1000))" mp1_smu >/dev/null
   smu 0x16 "$((p_w * 1000))" mp1_smu >/dev/null
   for (( i = 0; i < 24; i++ )); do
     s=$(pm_milli "$PM_STAPM_LIMIT"); f=$(pm_milli "$PM_FAST_LIMIT"); p=$(pm_milli "$PM_SLOW_LIMIT")
-    # SPL 由 SMU 固件依据 fPPT 与 STAPM 平滑自管（负载下可能瞬态低于 fPPT），
-    # 因此只严格校验 fPPT / sPPT，SPL 仅记录实际值
-    if (( $(abs "$((f - f_w * 1000))") <= 2000 && $(abs "$((p - p_w * 1000))") <= 2000 )); then
-      log "PPT SPL=$(fmt_milli "$s")W fPPT=${f_w}W sPPT=${p_w}W (纯 MP1 直写，PM table 校验通过)"
+    if (( $(abs "$((f - f_w * 1000))") <= 2000 && $(abs "$((p - p_w * 1000))") <= 2000 )) && \
+       (( $(abs "$((s - s_w * 1000))") <= 2000 || $(abs "$((s - f_w * 1000))") <= 2000 )); then
+      log "PPT SPL=$(fmt_milli "$s")W fPPT=${f_w}W sPPT=${p_w}W (PM table 校验通过)"
       return 0
     fi
     sleep 0.25
@@ -309,7 +313,10 @@ set_ppt() {
 set_apu_ppt() {
   local w=$1 rsp actual i
   w=$(clamp apu_ppt_watts "$w")
-  # 只走 SMU MP1 0x23，不写 asus-wmi ppt_apu_sppt（避免 ALIB 路径）
+  # asus-wmi B0 (EC 0x39) + SMU MP1 0x23 同步写入
+  if (( w <= 130 )) && [[ -f "$ASUS_WMI/ppt_apu_sppt" ]]; then
+    printf '%s' "$w" > "$ASUS_WMI/ppt_apu_sppt" 2>/dev/null || true
+  fi
   rsp=$(smu "$MP1_SET_APU_SLOW" "$((w * 1000))" mp1_smu)
   (( DRY )) && return 0
   for (( i = 0; i < 24; i++ )); do
