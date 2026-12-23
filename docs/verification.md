@@ -65,4 +65,12 @@ pwm_enable       : pwm1=1 pwm2=1
 - 五个页面：模式（三档预设切换与保存）、CPU（CO / Tctl / 调度器）、GPU（CO + 实时电压频率温度）、功耗（SPL/sPPT/fPPT / APU slow）、风扇（CPU/GPU 各 8 点曲线编辑、全速、恢复）
 - 键盘：↑↓选择、←→调整、Enter 应用、F1-F5/Tab 切页、A 全部应用、S 保存配置、F 全速、R 恢复、Q/Esc 退出
 - 配置文件扩展为三档预设（`PERF_*` / `BAL_*` / `QUIET_*`），性能档默认值与当前固化参数完全一致；`gz302ea-ctrl.sh` 按 `MODE` 自动解析对应档位，兼容旧扁平配置
-- 本地已通过 `bash -n` 与全五页键盘模拟渲染测试；尚未部署到 395（按用户要求等服务器空闲）
+- 本地已通过 `bash -n` 与全五页键盘模拟渲染测试
+
+## 2026-12-23 LTS 内核切换后重新部署
+
+- 对端内核由 `7.3.9-arch1-1` 切换为 `6.18.70-1-lts`，`ryzen_smu` 模块未适配新内核，`/sys/kernel/ryzen_smu_drv/` 缺失导致服务失败
+- 处理：`pacman -S --noconfirm --needed linux-lts-headers`，克隆 `https://github.com/amkillam/ryzen_smu.git`（0.1.7）到 `/usr/src/ryzen_smu`，`make` 后安装 `ryzen_smu.ko` 到 `/usr/lib/modules/6.18.70-1-lts/extra/`，`depmod -a && modprobe ryzen_smu`
+- 运行 `install.sh` 重新部署单档（performance）并永久固化：`MODE=performance`、`GPU_CO=-10`、`CPU_CO=-40`、PPT/APU 140W、Tctl 99°C、Windows 风扇曲线；清理旧 Python 版 `.py`
+- 实测读回：PM table SPL/fPPT/sPPT/APU 均 140.0W、Tctl 99.0°C、GPU CO -10（SMU 0x20）、CPU CO -40、`pwm_enable=1`、菜单 `gz302ea-menu` 正常启动
+- 后续内核升级需重复模块重建步骤，或在 `/etc/modules-load.d/ryzen_smu.conf` 基础上配合 DKMS
