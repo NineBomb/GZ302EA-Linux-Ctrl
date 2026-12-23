@@ -12,8 +12,8 @@ ASUS ROG Flow Z13 (GZ302EA) / Ryzen AI MAX+ 395 (Strix Halo) / Radeon 8060S 的 
 | governor / EPP | `performance` | 32 线程 CoreMark 实测 |
 | PPT SPL / fPPT / sPPT | **93 W / 97 W / 105 W** | 三项独立设定，PM table `0x000`/`0x008`/`0x010` 校验 |
 | APU PPT (APU slow) | **97 W** | SMU MP1 `0x23`（mW）+ `ppt_apu_sppt` sysfs，PM table `0x018` 校验 |
-| CPU CO | **`-30`** | MP1 `0x4C`，按用户设定固化 |
-| GPU CO | **`-5`** | PSMU `0x1F`，按用户设定固化（满频 2900MHz 安全边界 -26，脚本硬钳制 `-26..0`） |
+| CPU CO | **`0`** | MP1 `0x4C`，按用户设定固化（不降压） |
+| GPU CO | **`0`** | PSMU `0x1F`，按用户设定固化（不降压；安全边界 -26，脚本硬钳制 `-26..0`） |
 | Tctl 温度墙 | `99 °C` | MP1 `0x19` |
 | 风扇曲线 | Windows G-Helper 参数换算 | CPU 39/49/58/65/73/82/90/103°C → 0/0/0/9/29/70/100/100%；GPU 39/49/59/66/75/83/90/100°C → 0/0/0/7/32/73/100/100%；`pwm_enable=1` |
 

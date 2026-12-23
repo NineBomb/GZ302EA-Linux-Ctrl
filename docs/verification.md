@@ -97,3 +97,8 @@ pwm_enable       : pwm1=1 pwm2=1
 ## 2026-12-23 APU slow 降至 97W
 
 - 性能档 `PERF_APU_PPT_WATTS`：`140` → **`97`**（`ppt_apu_sppt` sysfs 与 SMU MP1 `0x23` 同步写入），其余参数不变
+
+## 2026-12-23 CO 归零
+
+- `CPU_CO`：`-30` → **`0`**，`GPU_CO`：`-5` → **`0`**（不降压）
+- PPT 93/97/105W、APU 97W、Tctl 99°C、风扇曲线均不变
