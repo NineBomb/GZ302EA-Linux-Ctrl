@@ -38,10 +38,12 @@ MODE=performance
 PROFILE=performance
 GOVERNOR=performance
 EPP=performance
-CPU_CO=-40
+CPU_CO=-30
 GPU_CO=-10
 TCTL=99
-PPT_WATTS=140
+SPL_WATTS=97
+FPPT_WATTS=105
+SPPT_WATTS=110
 APU_PPT_WATTS=140
 FAN_CPU_T="39 49 58 65 73 82 90 103"
 FAN_CPU_P="0 0 0 23 74 178 255 255"
@@ -49,13 +51,13 @@ FAN_GPU_T="39 49 59 66 75 83 90 100"
 FAN_GPU_P="0 0 0 18 82 186 255 255"
 
 # 三档预设默认值（配置可覆盖）
-PERF_PPT_WATTS=140;       PERF_APU_PPT_WATTS=140
+PERF_SPL_WATTS=97; PERF_FPPT_WATTS=105; PERF_SPPT_WATTS=110; PERF_APU_PPT_WATTS=140
 PERF_FAN_CPU_T="$FAN_CPU_T"; PERF_FAN_CPU_P="$FAN_CPU_P"
 PERF_FAN_GPU_T="$FAN_GPU_T"; PERF_FAN_GPU_P="$FAN_GPU_P"
-BAL_PPT_WATTS=100;        BAL_APU_PPT_WATTS=80
+BAL_SPL_WATTS=80;  BAL_FPPT_WATTS=90;   BAL_SPPT_WATTS=95;   BAL_APU_PPT_WATTS=80
 BAL_FAN_CPU_T="$FAN_CPU_T";  BAL_FAN_CPU_P="0 0 0 0 23 74 178 255"
 BAL_FAN_GPU_T="$FAN_GPU_T";  BAL_FAN_GPU_P="0 0 0 0 18 82 186 255"
-QUIET_PPT_WATTS=65;       QUIET_APU_PPT_WATTS=45
+QUIET_SPL_WATTS=55; QUIET_FPPT_WATTS=60; QUIET_SPPT_WATTS=65; QUIET_APU_PPT_WATTS=45
 QUIET_FAN_CPU_T="$FAN_CPU_T"; QUIET_FAN_CPU_P="0 0 0 0 0 23 74 178"
 QUIET_FAN_GPU_T="$FAN_GPU_T"; QUIET_FAN_GPU_P="0 0 0 0 0 23 74 178"
 
@@ -69,7 +71,7 @@ resolve_mode() {
     *) pfx=PERF ;;
   esac
   PROFILE=$MODE
-  for v in PPT_WATTS APU_PPT_WATTS FAN_CPU_T FAN_CPU_P FAN_GPU_T FAN_GPU_P; do
+  for v in SPL_WATTS FPPT_WATTS SPPT_WATTS APU_PPT_WATTS FAN_CPU_T FAN_CPU_P FAN_GPU_T FAN_GPU_P; do
     local key="${pfx}_${v}"
     if [[ -n "${!key:-}" ]]; then
       printf -v "$v" '%s' "${!key}"
@@ -116,7 +118,7 @@ load_legacy_json() {
   [[ -n "$v" ]] && FAN_GPU_T=$v
   v=$(printf '%s\n' "$txt" | sed -n '/"fan_gpu"/,/}/p' | jarr pwm)
   [[ -n "$v" ]] && FAN_GPU_P=$v
-  PERF_PPT_WATTS=$PPT_WATTS
+  PERF_SPL_WATTS=$PPT_WATTS; PERF_FPPT_WATTS=$PPT_WATTS; PERF_SPPT_WATTS=$PPT_WATTS
   PERF_APU_PPT_WATTS=$APU_PPT_WATTS
   PERF_FAN_CPU_T=$FAN_CPU_T; PERF_FAN_CPU_P=$FAN_CPU_P
   PERF_FAN_GPU_T=$FAN_GPU_T; PERF_FAN_GPU_P=$FAN_GPU_P
@@ -142,13 +144,13 @@ save_conf() {
     printf '# GZ302EA-Linux-Ctrl 配置文件（纯 shell 变量，菜单可键盘编辑）\n'
     printf 'MODE=%s\nGOVERNOR=%s\nEPP=%s\n' "$MODE" "$GOVERNOR" "$EPP"
     printf 'CPU_CO=%s\nGPU_CO=%s\nTCTL=%s\n' "$CPU_CO" "$GPU_CO" "$TCTL"
-    printf 'PERF_PPT_WATTS=%s\nPERF_APU_PPT_WATTS=%s\n' "$PERF_PPT_WATTS" "$PERF_APU_PPT_WATTS"
+    printf 'PERF_SPL_WATTS=%s\nPERF_FPPT_WATTS=%s\nPERF_SPPT_WATTS=%s\nPERF_APU_PPT_WATTS=%s\n' "$PERF_SPL_WATTS" "$PERF_FPPT_WATTS" "$PERF_SPPT_WATTS" "$PERF_APU_PPT_WATTS"
     printf 'PERF_FAN_CPU_T="%s"\nPERF_FAN_CPU_P="%s"\n' "$PERF_FAN_CPU_T" "$PERF_FAN_CPU_P"
     printf 'PERF_FAN_GPU_T="%s"\nPERF_FAN_GPU_P="%s"\n' "$PERF_FAN_GPU_T" "$PERF_FAN_GPU_P"
-    printf 'BAL_PPT_WATTS=%s\nBAL_APU_PPT_WATTS=%s\n' "$BAL_PPT_WATTS" "$BAL_APU_PPT_WATTS"
+    printf 'BAL_SPL_WATTS=%s\nBAL_FPPT_WATTS=%s\nBAL_SPPT_WATTS=%s\nBAL_APU_PPT_WATTS=%s\n' "$BAL_SPL_WATTS" "$BAL_FPPT_WATTS" "$BAL_SPPT_WATTS" "$BAL_APU_PPT_WATTS"
     printf 'BAL_FAN_CPU_T="%s"\nBAL_FAN_CPU_P="%s"\n' "$BAL_FAN_CPU_T" "$BAL_FAN_CPU_P"
     printf 'BAL_FAN_GPU_T="%s"\nBAL_FAN_GPU_P="%s"\n' "$BAL_FAN_GPU_T" "$BAL_FAN_GPU_P"
-    printf 'QUIET_PPT_WATTS=%s\nQUIET_APU_PPT_WATTS=%s\n' "$QUIET_PPT_WATTS" "$QUIET_APU_PPT_WATTS"
+    printf 'QUIET_SPL_WATTS=%s\nQUIET_FPPT_WATTS=%s\nQUIET_SPPT_WATTS=%s\nQUIET_APU_PPT_WATTS=%s\n' "$QUIET_SPL_WATTS" "$QUIET_FPPT_WATTS" "$QUIET_SPPT_WATTS" "$QUIET_APU_PPT_WATTS"
     printf 'QUIET_FAN_CPU_T="%s"\nQUIET_FAN_CPU_P="%s"\n' "$QUIET_FAN_CPU_T" "$QUIET_FAN_CPU_P"
     printf 'QUIET_FAN_GPU_T="%s"\nQUIET_FAN_GPU_P="%s"\n' "$QUIET_FAN_GPU_T" "$QUIET_FAN_GPU_P"
   } > "$f" || die "保存配置失败: $f"
@@ -173,8 +175,7 @@ clamp() {
     gpu_co)        lo=-26; hi=0 ;;
     cpu_co)        lo=-60; hi=0 ;;
     tctl)          lo=80;  hi=100 ;;
-    ppt_watts)     lo=5;   hi=150 ;;
-    apu_ppt_watts) lo=5;   hi=150 ;;
+    ppt_watts|spl_watts|fppt_watts|sppt_watts|apu_ppt_watts) lo=5; hi=150 ;;
     *) die "未知参数 $name" ;;
   esac
   [[ "$val" =~ ^-?[0-9]+$ ]] || die "$name 不是整数: $val"
@@ -263,22 +264,31 @@ set_tctl() {
   log "Tctl = ${t}°C (PM table 读回 $(fmt_milli "$actual")°C)"
 }
 
+# set_ppt [SPL fPPT sPPT] —— 不传参时使用当前配置变量
 set_ppt() {
-  local w=$1 i s l f p
-  w=$(clamp ppt_watts "$w")
-  wr "$ASUS_WMI/ppt_pl1_spl" "$w"
-  wr "$ASUS_WMI/ppt_pl2_sppt" "$w"
-  wr "$ASUS_WMI/ppt_fppt" "$w"
+  local s_w f_w p_w i s f p
+  if (( $# >= 3 )); then
+    s_w=$(clamp spl_watts "$1"); f_w=$(clamp fppt_watts "$2"); p_w=$(clamp sppt_watts "$3")
+    SPL_WATTS=$s_w; FPPT_WATTS=$f_w; SPPT_WATTS=$p_w
+  elif (( $# == 1 )); then
+    s_w=$(clamp ppt_watts "$1"); f_w=$s_w; p_w=$s_w
+    SPL_WATTS=$s_w; FPPT_WATTS=$f_w; SPPT_WATTS=$p_w
+  else
+    s_w=$(clamp spl_watts "$SPL_WATTS"); f_w=$(clamp fppt_watts "$FPPT_WATTS"); p_w=$(clamp sppt_watts "$SPPT_WATTS")
+  fi
+  wr "$ASUS_WMI/ppt_pl1_spl" "$s_w"
+  wr "$ASUS_WMI/ppt_fppt" "$f_w"
+  wr "$ASUS_WMI/ppt_pl2_sppt" "$p_w"
   (( DRY )) && return 0
   for (( i = 0; i < 24; i++ )); do
     s=$(pm_milli "$PM_STAPM_LIMIT"); f=$(pm_milli "$PM_FAST_LIMIT"); p=$(pm_milli "$PM_SLOW_LIMIT")
-    if (( $(abs "$((s - w * 1000))") <= 2000 && $(abs "$((f - w * 1000))") <= 2000 && $(abs "$((p - w * 1000))") <= 2000 )); then
-      log "PPT SPL/fPPT/sPPT = ${w}W (PM table 读回 $(fmt_milli "$s")/$(fmt_milli "$f")/$(fmt_milli "$p")W)"
+    if (( $(abs "$((s - s_w * 1000))") <= 2000 && $(abs "$((f - f_w * 1000))") <= 2000 && $(abs "$((p - p_w * 1000))") <= 2000 )); then
+      log "PPT SPL=${s_w}W fPPT=${f_w}W sPPT=${p_w}W (PM table 读回 $(fmt_milli "$s")/$(fmt_milli "$f")/$(fmt_milli "$p")W)"
       return 0
     fi
     sleep 0.25
   done
-  die "PPT 校验失败: 目标 ${w}W，PM table=$(fmt_milli "$s")/$(fmt_milli "$f")/$(fmt_milli "$p")W"
+  die "PPT 校验失败: 目标 ${s_w}/${f_w}/${p_w}W，PM table=$(fmt_milli "$s")/$(fmt_milli "$f")/$(fmt_milli "$p")W"
 }
 
 set_apu_ppt() {
@@ -454,7 +464,7 @@ cmd_apply() {
   fi
   set_platform_profile "$PROFILE"
   set_cpufreq
-  set_ppt "$PPT_WATTS"
+  set_ppt
   set_apu_ppt "$APU_PPT_WATTS"
   set_cpu_co "$CPU_CO"
   set_gpu_co "$GPU_CO"
@@ -504,14 +514,17 @@ main() {
       esac
       ;;
     smu)
-      [[ $# -ge 2 ]] || die "用法: smu <gpu-co|cpu-co|tctl|ppt|apu-ppt> <数值>"
+      [[ $# -ge 2 ]] || die "用法: smu <gpu-co|cpu-co|tctl|ppt|spl|fppt|sppt|apu-ppt> <数值>"
       case "$1" in
         gpu-co)  set_gpu_co "$2" ;;
         cpu-co)  set_cpu_co "$2" ;;
         tctl)    set_tctl "$2" ;;
-        ppt)     set_ppt "$2" ;;
+        ppt)     set_ppt "${@:2}" ;;
+        spl)     SPL_WATTS=$(clamp spl_watts "$2"); set_ppt ;;
+        fppt)    FPPT_WATTS=$(clamp fppt_watts "$2"); set_ppt ;;
+        sppt)    SPPT_WATTS=$(clamp sppt_watts "$2"); set_ppt ;;
         apu-ppt) set_apu_ppt "$2" ;;
-        *) die "smu 项目: gpu-co|cpu-co|tctl|ppt|apu-ppt" ;;
+        *) die "smu 项目: gpu-co|cpu-co|tctl|ppt|spl|fppt|sppt|apu-ppt" ;;
       esac
       ;;
   esac

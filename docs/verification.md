@@ -74,3 +74,9 @@ pwm_enable       : pwm1=1 pwm2=1
 - 运行 `install.sh` 重新部署单档（performance）并永久固化：`MODE=performance`、`GPU_CO=-10`、`CPU_CO=-40`、PPT/APU 140W、Tctl 99°C、Windows 风扇曲线；清理旧 Python 版 `.py`
 - 实测读回：PM table SPL/fPPT/sPPT/APU 均 140.0W、Tctl 99.0°C、GPU CO -10（SMU 0x20）、CPU CO -40、`pwm_enable=1`、菜单 `gz302ea-menu` 正常启动
 - 后续内核升级需重复模块重建步骤，或在 `/etc/modules-load.d/ryzen_smu.conf` 基础上配合 DKMS
+
+## 2026-12-23 独立功耗墙与新固化参数
+
+- `set_ppt` 支持 SPL / fPPT / sPPT 三项独立设定与校验（配置键 `*_SPL_WATTS` / `*_FPPT_WATTS` / `*_SPPT_WATTS`，旧单值 `*_PPT_WATTS` 仍兼容 JSON 旧配置）
+- 性能档永久固化：`SPL=97W`、`fPPT=105W`、`sPPT=110W`、`APU=140W`、`CPU CO=-30`、`GPU CO=-10`、`Tctl=99°C`；菜单功耗页相应拆为 4 个独立可调行
+- 部署后实机读回：PM table `0x000/0x008/0x010/0x018` = 97/105/110/140W，GPU CO -10，CPU CO -30

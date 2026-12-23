@@ -146,7 +146,7 @@ page_row_count() {
     0) printf '4' ;;
     1) printf '4' ;;
     2) printf '2' ;;
-    3) printf '3' ;;
+    3) printf '5' ;;
     4) printf '19' ;;
   esac
 }
@@ -183,9 +183,9 @@ ui_render() {
       item 2 "应用全部配置" "[ Enter / A ]" ""
       item 3 "保存当前配置到 $CONF" "[ Enter / S ]" ""
       rowline ""
-      rowline "  静音: ${QUIET_PPT_WATTS}W / APU ${QUIET_APU_PPT_WATTS}W   "
-      rowline "  均衡: ${BAL_PPT_WATTS}W / APU ${BAL_APU_PPT_WATTS}W   "
-      rowline "  性能: ${PERF_PPT_WATTS}W / APU ${PERF_APU_PPT_WATTS}W"
+      rowline "  静音: SPL ${QUIET_SPL_WATTS} / fPPT ${QUIET_FPPT_WATTS} / sPPT ${QUIET_SPPT_WATTS} / APU ${QUIET_APU_PPT_WATTS}W"
+      rowline "  均衡: SPL ${BAL_SPL_WATTS} / fPPT ${BAL_FPPT_WATTS} / sPPT ${BAL_SPPT_WATTS} / APU ${BAL_APU_PPT_WATTS}W"
+      rowline "  性能: SPL ${PERF_SPL_WATTS} / fPPT ${PERF_FPPT_WATTS} / sPPT ${PERF_SPPT_WATTS} / APU ${PERF_APU_PPT_WATTS}W"
       ;;
     1)  # CPU
       rowline "  ── CPU / Curve Optimizer ──"
@@ -209,9 +209,11 @@ ui_render() {
       ;;
     3)  # 功耗
       rowline "  ── 功耗墙（PPT / APU slow）──"
-      item 0 "SPL / sPPT / fPPT (W)" "$(range_widget "$PPT_WATTS")" "5 ~ 150 (步长5)"
-      item 1 "APU slow (W)" "$(range_widget "$APU_PPT_WATTS")" "5 ~ 150 (步长5)"
-      item 2 "应用功耗墙" "[ Enter ]" ""
+      item 0 "SPL 持续功耗 (W)" "$(range_widget "$SPL_WATTS")" "5 ~ 150 (步长5)"
+      item 1 "fPPT 快boost (W)" "$(range_widget "$FPPT_WATTS")" "5 ~ 150 (步长5)"
+      item 2 "sPPT 慢boost (W)" "$(range_widget "$SPPT_WATTS")" "5 ~ 150 (步长5)"
+      item 3 "APU slow (W)" "$(range_widget "$APU_PPT_WATTS")" "5 ~ 150 (步长5)"
+      item 4 "应用功耗墙" "[ Enter ]" ""
       rowline ""
       rowline "  PM table 实际: SPL=$(fmt_milli "$(pm_milli "$PM_STAPM_LIMIT")")W"
       rowline "                 fPPT=$(fmt_milli "$(pm_milli "$PM_FAST_LIMIT")")W sPPT=$(fmt_milli "$(pm_milli "$PM_SLOW_LIMIT")")W"
@@ -274,8 +276,10 @@ adjust() {
       STATUS_MSG="调度器已选 $GOVERNOR（按 Enter 应用）"
       return ;;
     2:0) name=GPU_CO;    lo=-26; hi=0;   step=1 ;;
-    3:0) name=PPT_WATTS; lo=5;   hi=150; step=5 ;;
-    3:1) name=APU_PPT_WATTS; lo=5; hi=150; step=5 ;;
+    3:0) name=SPL_WATTS; lo=5; hi=150; step=5 ;;
+    3:1) name=FPPT_WATTS; lo=5; hi=150; step=5 ;;
+    3:2) name=SPPT_WATTS; lo=5; hi=150; step=5 ;;
+    3:3) name=APU_PPT_WATTS; lo=5; hi=150; step=5 ;;
     *) STATUS_MSG='此条目不可用 ←→ 调整'; return ;;
   esac
   val=$(( ${!name} + d * step ))
@@ -291,7 +295,9 @@ sync_active_to_preset() {
   case "$MODE" in
     performance) pfx=PERF ;; balanced) pfx=BAL ;; quiet) pfx=QUIET ;; *) pfx=PERF ;;
   esac
-  printf -v "${pfx}_PPT_WATTS" '%s' "$PPT_WATTS"
+  printf -v "${pfx}_SPL_WATTS" '%s' "$SPL_WATTS"
+  printf -v "${pfx}_FPPT_WATTS" '%s' "$FPPT_WATTS"
+  printf -v "${pfx}_SPPT_WATTS" '%s' "$SPPT_WATTS"
   printf -v "${pfx}_APU_PPT_WATTS" '%s' "$APU_PPT_WATTS"
   printf -v "${pfx}_FAN_CPU_P" '%s' "$FAN_CPU_P"
   printf -v "${pfx}_FAN_GPU_P" '%s' "$FAN_GPU_P"
@@ -326,7 +332,7 @@ ui_apply_all() {
 }
 
 apply_cpu_group() { set_cpu_co "$1"; set_tctl "$2"; set_cpufreq; }
-apply_ppt_group() { set_ppt "$1"; set_apu_ppt "$2"; }
+apply_ppt_group() { set_ppt; set_apu_ppt "$1"; }
 apply_fan_curve_group() { fan_backup; apply_fan_curve; }
 
 ui_apply_item() {
@@ -338,9 +344,9 @@ ui_apply_item() {
     1:2) run_action set_cpufreq ;;
     1:3) run_action apply_cpu_group "$CPU_CO" "$TCTL" ;;
     2:0|2:1) run_action set_gpu_co "$GPU_CO" ;;
-    3:0) run_action set_ppt "$PPT_WATTS" ;;
-    3:1) run_action set_apu_ppt "$APU_PPT_WATTS" ;;
-    3:2) run_action apply_ppt_group "$PPT_WATTS" "$APU_PPT_WATTS" ;;
+    3:0|3:1|3:2) run_action set_ppt ;;
+    3:3) run_action set_apu_ppt "$APU_PPT_WATTS" ;;
+    3:4) run_action apply_ppt_group "$APU_PPT_WATTS" ;;
     4:16) run_action apply_fan_curve_group ;;
     4:17) run_action fan_full ;;
     4:18) run_action restore_fan_curve ;;
