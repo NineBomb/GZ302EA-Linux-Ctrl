@@ -5,9 +5,20 @@ ASUS ROG Flow Z13 (GZ302EA) / Ryzen AI MAX+ 395 (Strix Halo) / Radeon 8060S (gfx
 
 ---
 
-## ⚠️ 稳定性必读（防止整机硬锁）
+## ⚠️ 稳定性必读（防止整机硬锁）— 最终实测结论
 
-本机 gfx1151 存在 AMD 已确认的 **SMU 命令序列化竞态**（`drm/amd work_items/51712`、Red Hat BZ #2457514、Framework Wiki Variant 2）。在 PaoAI 768K 常驻 + 长 Prefill 的负载回落窗口，以下写入会**触发整机静默硬锁**（journal 截断、无 pstore/BERT、需断电重启），经过 7 组独立 A/B 实测证实：
+本机 gfx1151 + PMFW 100.2.0 存在 AMD 已确认的 **SMU 命令序列化竞态**（`drm/amd work_items/51712`、Red Hat BZ #2457514、Framework Wiki Variant 2）。在 PaoAI 768K 常驻 + 长 Prefill 的负载回落/空闲窗口，会触发**整机静默硬锁**（journal 截断、无 pstore/BERT、需断电重启）。
+
+**唯一经完整自动测试（5 项压力 + 3 分钟空闲观察）验证稳定的配置是 G10：**
+- `ryzen_smu` **不要加载**、`gz302ea-ctrl.service` **保持禁用**
+- `platform_profile=balanced`（`ttp=0`，不写 `platform_profile` / `throttle_thermal_policy`）
+- `governor/EPP=performance`
+- WMI 风扇曲线（`asus_custom_fan_curve` 8 点 + `pwm_enable=1`）
+- 既有 `amdgpu.ppfeaturemask=0xfff7ffff cwsr_enable=0 gpu_recovery=1 gttsize=59328 ttm.pages_limit=15187968`
+
+**实测对比**：G10（零 SMU 写）2192.9/1952.1/1817.4/2208.0 tok/s，稳定；任何额外经 `ryzen_smu` 或 `asus-wmi ALIB(0x0C)` 写 SMU 的方案约快 15%，但均在压力后空闲窗口硬锁。本仓库的 `gz302ea-ctrl.sh` / `gz302ea-menu` **仅作为研究与调试工具保留，不建议在本机生产启用**，直到 AMD 修复或 BIOS/PMFW 升级。
+
+以下为逐项触发实测（重启 = FAIL）：
 
 | 严禁操作 | 路径 | 实测 |
 |---|---|---|
@@ -29,19 +40,18 @@ ASUS ROG Flow Z13 (GZ302EA) / Ryzen AI MAX+ 395 (Strix Halo) / Radeon 8060S (gfx
 
 ---
 
-## 当前默认参数
+## 生产稳定配置（G10，当前机器实际生效）
 
 | 项目 | 值 | 路径 |
 |---|---|---|
-| `platform_profile` | **不修改**（`SKIP_PLATFORM_PROFILE=1`，保持 `balanced`/ttp=0） | — |
+| `platform_profile` | `balanced`（ttp=0，不写） | — |
+| `ryzen_smu` | **未加载**（blacklist，无 `/etc/modules-load.d/ryzen_smu.conf`） | — |
+| `gz302ea-ctrl.service` | **disabled** | — |
 | governor / EPP | `performance` | cpufreq |
-| PPT fPPT / sPPT | **97 W / 105 W** | SMU MP1 `0x15` / `0x16` |
-| PPT SPL | **97 W**（跟随 fPPT，固件限制） | SMU 自动 |
-| APU slow | **97 W** | SMU MP1 `0x23` |
-| CPU CO | **`-40`** | MP1 `0x4C` |
-| GPU CO | **`-10`** | PSMU `0x1F`（安全边界 -26，脚本硬钳制 `-26..0`） |
-| Tctl 温度墙 | `99 °C` | MP1 `0x19` |
 | 风扇曲线 | Windows G-Helper 参数换算 | WMI `0x00110024/25`，CPU 39/49/58/65/73/82/90/103°C → 0/0/0/9/29/70/100/100%；GPU 39/49/59/66/75/83/90/100°C → 0/0/0/7/32/73/100/100%；`pwm_enable=1` |
+| PPT / CO / Tctl | **出厂默认（不写）** | 需 SMU 写，实测会硬锁 |
+
+`config.conf`（`SKIP_PLATFORM_PROFILE=1`、`fPPT=97`/`sPPT=105`/`APU=97`、`CPU CO=-40`/`GPU CO=-10`/`Tctl=99`）保留为**研究/调试配置**，仅供在明确接受崩溃风险时手动 `apply`。
 
 内核启动参数（存在于 `/boot/loader/entries/arch*.conf`，不经 `ryzen_smu`）：
 `amdgpu.ppfeaturemask=0xfff7ffff amdgpu.cwsr_enable=0 amdgpu.gpu_recovery=1 amdgpu.gttsize=59328 ttm.pages_limit=15187968 vm.swappiness=1 vm.vfs_cache_pressure=50`
