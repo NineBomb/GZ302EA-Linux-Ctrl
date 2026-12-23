@@ -20,6 +20,8 @@ ASUS ROG Flow Z13 (GZ302EA) / Ryzen AI MAX+ 395 (Strix Halo) / Radeon 8060S (gfx
 
 **更重要的生产约束（§10）**：上述测试全部在 **768K 上下文**下进行，此时可用 RAM 仅 ~500 MiB（61 GiB 统一内存几乎耗尽）。实测 **512K 上下文可用 RAM ~10 GiB 且无问题**，>512K 即复现 65s I/O error / 硬锁。因此**上下文 ≤512K 是比任何 SMU/WMI 调优更优先的稳定性前提**；在 512K 下可重新评估恢复性能参数。另需将 `vm.swappiness=1`、`vm.vfs_cache_pressure=50` 用 `/etc/sysctl.d/99-gz302ea.conf` 固化（当前 cmdline 有但运行时被重置为 60/100），根分区 NVMe 清至 <80%。
 
+**768K 的可尝试软件解法（§11，按成本从低到高）**：① 把 `amdgpu.gttsize` / `ttm.pages_limit` 从 59328 / 15187968（57.9G）降到 **49152 / 12582912（48G，llamacpp-rocm 官方建议值）**，给 OS/页缓存/HMB 多留 ~10G；② llama.cpp 用 `-ctk q8_0 -ctv q8_0`、`-DGGML_HIP_NO_VMM=ON` 或 Vulkan/RADV 后端，直接把 768K 内存 footprint 压到 512K 级别；③ 内核侧 `amdgpu.no_vpe_idle_pg=1` 补丁绕开 PMFW 单次 VPE 电源门控导致的 SMU 卡死；④ 关注 ASUS 新 BIOS（PMFW 100.2.0 → 100.6.0+）与 AMD `work_items/51712`。无需为此单独换系统。
+
 上游依据：AMD Mario Limonciello 确认的 gfx1151 SMU command serialization race（`drm/amd work_items/51712`）、Red Hat BZ #2457514、Framework Wiki Variant 2、RyzenAdj #372（FlyGoat 确认「无法检测该竞态」）、CVE-2026-138828（asus-wmi 并发评估竞态）、以及 ASUS `\_SB.A018` 无超时 SMU 等待循环。详见 `395-SMU竞态-深度分析报告.md` §9。
 
 以下为逐项触发实测（重启 = FAIL）：
