@@ -1,0 +1,36 @@
+From: Community workaround for Strix Halo PMFW SMU deadlock
+Subject: [PATCH] drm/amdgpu/vpe: add no_vpe_idle_pg to skip VPE idle power gating
+
+Workaround for gfx1151 SMU deadlock where PowerDownVpe/PowerUpVpe cycling
+can leave the SMU response register stuck at 0. Applied on Linux 7.3.9.
+
+--- a/drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c
++++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c
+@@ -244,6 +244,7 @@ int amdgpu_umsch_mm_fwlog;
+ int amdgpu_rebar = -1; /* auto */
+ int amdgpu_user_queue = -1;
++int amdgpu_no_vpe_idle_pg;
+ uint amdgpu_hdmi_hpd_debounce_delay_ms;
+
+@@ -1101,6 +1102,8 @@ MODULE_PARM_DESC(user_queue, "AMDKFD user queue support (1 = enable, 0 = disable
+ module_param_named(user_queue, amdgpu_user_queue, int, 0444);
++module_param_named(no_vpe_idle_pg, amdgpu_no_vpe_idle_pg, int, 0444);
++MODULE_PARM_DESC(no_vpe_idle_pg, "Disable VPE idle power gating (Strix Halo SMU deadlock workaround)");
+
+--- a/drivers/gpu/drm/amd/amdgpu/amdgpu.h
++++ b/drivers/gpu/drm/amd/amdgpu/amdgpu.h
+@@ -264,6 +264,7 @@ extern int amdgpu_wbrf;
+ extern int amdgpu_user_queue;
++extern int amdgpu_no_vpe_idle_pg;
+ extern uint amdgpu_hdmi_hpd_debounce_delay_ms;
+
+--- a/drivers/gpu/drm/amd/amdgpu/amdgpu_vpe.c
++++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_vpe.c
+@@ -905,7 +905,8 @@ static void vpe_ring_end_use(struct amdgpu_ring *ring)
+ {
+ 	struct amdgpu_device *adev = ring->adev;
+
+-	schedule_delayed_work(&adev->vpe.idle_work, VPE_IDLE_TIMEOUT);
++	if (!amdgpu_no_vpe_idle_pg)
++		schedule_delayed_work(&adev->vpe.idle_work, VPE_IDLE_TIMEOUT);
+ }
