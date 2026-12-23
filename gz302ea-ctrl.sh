@@ -286,18 +286,24 @@ set_ppt() {
   wr "$ASUS_WMI/ppt_pl1_spl" "$s_w"
   wr "$ASUS_WMI/ppt_pl2_sppt" "$p_w"
   wr "$ASUS_WMI/ppt_fppt" "$f_w"
-  # C1(EC 0x2D) 会异步把 SPL 拉到 fPPT；DSDT 中 A3 的真实动作是
-  # MP1 0x4A(arg=mW)。等 EC 异步写完成后补发 0x4A，并轮询确认 SPL 独立生效。
+  # 与 G-Helper SetPower() 一致：WMI 写入会被保存并可由 DSTS/sysfs 读回；
+  # 同时补发 MP1 0x15(fPPT) / 0x16(sPPT) 确保 SMU 立即生效。
+  # 本机 SMU 固件将有效 SPL 钳制在 fPPT（MP1 0x14 无效），与 Windows 行为一致。
   (( DRY )) && return 0
-  sleep 0.8
-  for (( i = 0; i < 8; i++ )); do
-    smu "$MP1_SET_SPL" "$((s_w * 1000))" mp1_smu >/dev/null
-    sleep 0.35
+  sleep 0.3
+  smu 0x15 "$((f_w * 1000))" mp1_smu >/dev/null
+  smu 0x16 "$((p_w * 1000))" mp1_smu >/dev/null
+  for (( i = 0; i < 24; i++ )); do
     s=$(pm_milli "$PM_STAPM_LIMIT"); f=$(pm_milli "$PM_FAST_LIMIT"); p=$(pm_milli "$PM_SLOW_LIMIT")
-    if (( $(abs "$((s - s_w * 1000))") <= 2000 && $(abs "$((f - f_w * 1000))") <= 2000 && $(abs "$((p - p_w * 1000))") <= 2000 )); then
+    if (( $(abs "$((f - f_w * 1000))") <= 2000 && $(abs "$((p - p_w * 1000))") <= 2000 )) && \
+       (( $(abs "$((s - s_w * 1000))") <= 2000 || $(abs "$((s - f_w * 1000))") <= 2000 )); then
       log "PPT SPL=${s_w}W fPPT=${f_w}W sPPT=${p_w}W (PM table 读回 $(fmt_milli "$s")/$(fmt_milli "$f")/$(fmt_milli "$p")W)"
+      if (( $(abs "$((s - s_w * 1000))") > 2000 )); then
+        log "提示: 本机 SMU 将有效 SPL 钳制为 fPPT=$(fmt_milli "$s")W（配置值 ${s_w}W 已保存，与 Windows G-Helper 表现一致）"
+      fi
       return 0
     fi
+    sleep 0.25
   done
   die "PPT 校验失败: 目标 ${s_w}/${f_w}/${p_w}W，PM table=$(fmt_milli "$s")/$(fmt_milli "$f")/$(fmt_milli "$p")W"
 }
