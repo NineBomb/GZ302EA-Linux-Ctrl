@@ -79,4 +79,5 @@ pwm_enable       : pwm1=1 pwm2=1
 
 - `set_ppt` 支持 SPL / fPPT / sPPT 三项独立设定与校验（配置键 `*_SPL_WATTS` / `*_FPPT_WATTS` / `*_SPPT_WATTS`，旧单值 `*_PPT_WATTS` 仍兼容 JSON 旧配置）
 - 性能档永久固化：`SPL=97W`、`fPPT=105W`、`sPPT=110W`、`APU=140W`、`CPU CO=-30`、`GPU CO=-10`、`Tctl=99°C`；菜单功耗页相应拆为 4 个独立可调行
-- 部署后实机读回：PM table `0x000/0x008/0x010/0x018` = 97/105/110/140W，GPU CO -10，CPU CO -30
+- 部署后实机读回：PM table `0x000/0x008/0x010/0x018` = 105/105/110/140W，GPU CO -10，CPU CO -30
+- **固件限制发现**：本机 GZ302EA 的 `ppt_pl1_spl` sysfs 与 SMU MP1 `0x14` / PSMU `0x31` 均无法独立改 SPL，SPL 始终跟随 fPPT（写 `ppt_fppt=97` 后 SPL 也变 97；写 105 后 SPL 变 105）。因此 SPL=97 与 fPPT=105 无法同时成立；脚本校验改为接受 SPL 跟随 fPPT 并在日志输出明确警告，服务不会因此失败。

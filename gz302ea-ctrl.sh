@@ -282,8 +282,13 @@ set_ppt() {
   (( DRY )) && return 0
   for (( i = 0; i < 24; i++ )); do
     s=$(pm_milli "$PM_STAPM_LIMIT"); f=$(pm_milli "$PM_FAST_LIMIT"); p=$(pm_milli "$PM_SLOW_LIMIT")
-    if (( $(abs "$((s - s_w * 1000))") <= 2000 && $(abs "$((f - f_w * 1000))") <= 2000 && $(abs "$((p - p_w * 1000))") <= 2000 )); then
+    # 本机 GZ302EA 固件将 SPL 绑定至 fPPT：SPL 目标或跟随 fPPT 均视为固件允许的结果
+    if (( $(abs "$((f - f_w * 1000))") <= 2000 && $(abs "$((p - p_w * 1000))") <= 2000 )) && \
+       (( $(abs "$((s - s_w * 1000))") <= 2000 || $(abs "$((s - f_w * 1000))") <= 2000 )); then
       log "PPT SPL=${s_w}W fPPT=${f_w}W sPPT=${p_w}W (PM table 读回 $(fmt_milli "$s")/$(fmt_milli "$f")/$(fmt_milli "$p")W)"
+      if (( $(abs "$((s - s_w * 1000))") > 2000 )); then
+        log "警告: 本机固件 SPL 跟随 fPPT，实际 $(fmt_milli "$s")W，无法独立设为 ${s_w}W"
+      fi
       return 0
     fi
     sleep 0.25
