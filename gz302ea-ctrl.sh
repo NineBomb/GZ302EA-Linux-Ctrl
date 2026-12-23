@@ -157,11 +157,16 @@ save_conf() {
   } > "$f" || die "保存配置失败: $f"
 }
 
+# 只更新状态文件，绝不 source 它（避免覆盖当前配置中的 GPU_CO/CPU_CO）
 save_state() {
+  local key=$1 val=$2 gpu cpu
   (( DRY )) && return 0
   mkdir -p "$(dirname "$STATE_FILE")" 2>/dev/null || return 0
-  load_state
-  printf 'GPU_CO=%s\nCPU_CO=%s\n' "${1:-$GPU_CO}" "${2:-$CPU_CO}" > "$STATE_FILE" 2>/dev/null || true
+  gpu=$(sed -n 's/^GPU_CO=//p' "$STATE_FILE" 2>/dev/null | head -1)
+  cpu=$(sed -n 's/^CPU_CO=//p' "$STATE_FILE" 2>/dev/null | head -1)
+  [[ "$key" == gpu ]] && gpu=$val
+  [[ "$key" == cpu ]] && cpu=$val
+  printf 'GPU_CO=%s\nCPU_CO=%s\n' "$gpu" "$cpu" > "$STATE_FILE" 2>/dev/null || true
 }
 
 load_state() {
@@ -240,7 +245,7 @@ set_gpu_co() {
   sleep 0.4
   rb=$(get_gpu_co)
   (( rb == m )) || die "GPU CO 写回校验失败: 目标 $m，读回 $rb (rsp=$rsp)"
-  save_state "$m" ""
+  save_state gpu "$m"
   log "GPU CO = $m (arg=0x$(printf '%04x' "$arg"), 读回 OK)"
 }
 
@@ -250,7 +255,7 @@ set_cpu_co() {
   arg=$(( (0x100000 - ((-m) & 0xFFFFFFFF)) & 0xFFFFFFFF ))
   rsp=$(smu "$MP1_SET_CPU_CO_ALL" "$arg" mp1_smu)
   (( DRY )) && return 0
-  save_state "" "$m"
+  save_state cpu "$m"
   log "CPU CO = $m (MP1 0x4C arg=0x$(printf '%08x' "$arg"), rsp=$rsp, 无专用读回命令)"
 }
 
@@ -281,22 +286,18 @@ set_ppt() {
   wr "$ASUS_WMI/ppt_pl1_spl" "$s_w"
   wr "$ASUS_WMI/ppt_pl2_sppt" "$p_w"
   wr "$ASUS_WMI/ppt_fppt" "$f_w"
-  # C1(EC 0x2D) 会连带把 SPL 拉到 fPPT；DSDT 中 A3 的真实动作是
-  # MP1 0x4A(arg=mW)，在 C1 之后再直写一次即可独立设定 SPL（与 Windows 一致）
-  smu "$MP1_SET_SPL" "$((s_w * 1000))" mp1_smu >/dev/null
+  # C1(EC 0x2D) 会异步把 SPL 拉到 fPPT；DSDT 中 A3 的真实动作是
+  # MP1 0x4A(arg=mW)。等 EC 异步写完成后补发 0x4A，并轮询确认 SPL 独立生效。
   (( DRY )) && return 0
-  for (( i = 0; i < 24; i++ )); do
+  sleep 0.8
+  for (( i = 0; i < 8; i++ )); do
+    smu "$MP1_SET_SPL" "$((s_w * 1000))" mp1_smu >/dev/null
+    sleep 0.35
     s=$(pm_milli "$PM_STAPM_LIMIT"); f=$(pm_milli "$PM_FAST_LIMIT"); p=$(pm_milli "$PM_SLOW_LIMIT")
-    # 本机 GZ302EA 固件将 SPL 绑定至 fPPT：SPL 目标或跟随 fPPT 均视为固件允许的结果
-    if (( $(abs "$((f - f_w * 1000))") <= 2000 && $(abs "$((p - p_w * 1000))") <= 2000 )) && \
-       (( $(abs "$((s - s_w * 1000))") <= 2000 || $(abs "$((s - f_w * 1000))") <= 2000 )); then
+    if (( $(abs "$((s - s_w * 1000))") <= 2000 && $(abs "$((f - f_w * 1000))") <= 2000 && $(abs "$((p - p_w * 1000))") <= 2000 )); then
       log "PPT SPL=${s_w}W fPPT=${f_w}W sPPT=${p_w}W (PM table 读回 $(fmt_milli "$s")/$(fmt_milli "$f")/$(fmt_milli "$p")W)"
-      if (( $(abs "$((s - s_w * 1000))") > 2000 )); then
-        log "警告: 本机固件 SPL 跟随 fPPT，实际 $(fmt_milli "$s")W，无法独立设为 ${s_w}W"
-      fi
       return 0
     fi
-    sleep 0.25
   done
   die "PPT 校验失败: 目标 ${s_w}/${f_w}/${p_w}W，PM table=$(fmt_milli "$s")/$(fmt_milli "$f")/$(fmt_milli "$p")W"
 }
