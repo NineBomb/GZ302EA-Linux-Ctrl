@@ -1,7 +1,8 @@
 [Unit]
-Description=GZ302EA SMU race A/B group applier
+Description=GZ302EA SMU race A/B group applier (runs before auto-bench)
 DefaultDependencies=no
-After=multi-user.target
+After=sysinit.target
+Before=multi-user.target
 
 [Service]
 Type=oneshot
@@ -9,4 +10,4 @@ RemainAfterExit=yes
 ExecStart=/bin/bash /usr/local/sbin/ab-group.sh
 
 [Install]
-WantedBy=multi-user.target
+WantedBy=sysinit.target
