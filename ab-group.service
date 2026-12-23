@@ -1,0 +1,12 @@
+[Unit]
+Description=GZ302EA SMU race A/B group applier
+DefaultDependencies=no
+After=multi-user.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/bash /usr/local/sbin/ab-group.sh
+
+[Install]
+WantedBy=multi-user.target
