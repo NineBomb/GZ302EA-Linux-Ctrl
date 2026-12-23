@@ -95,6 +95,10 @@ apply_group() {
     G5) B0_reset
         echo performance > /sys/firmware/acpi/platform_profile
         log "G5/G7: 仅 platform_profile=performance (ttp=1)，其余全默认" ;;
+    G10) B0_reset
+         set_governor performance
+         set_fan_curve
+         log "G10: B0+G1+G2 纯基线复测（零 ryzen_smu、零 SMU 命令、ttp=0）" ;;
     G6) B0_reset
         echo 93  > "$WMI/ppt_pl1_spl"
         echo 97  > "$WMI/ppt_fppt"
