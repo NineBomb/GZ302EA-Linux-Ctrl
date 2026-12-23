@@ -21,6 +21,7 @@ RSMU_GET_GPU_CO=0x20
 MP1_SET_CPU_CO_ALL=0x4C
 MP1_SET_TCTL=0x19
 MP1_SET_APU_SLOW=0x23
+MP1_SET_SPL=0x4A   # DSDT SSDT1 A032: MSID 0x2E -> A018(0x4A), arg = mW
 
 # PM table version 0x0064020C 偏移（float32）
 PM_STAPM_LIMIT=0x000
@@ -276,9 +277,13 @@ set_ppt() {
   else
     s_w=$(clamp spl_watts "$SPL_WATTS"); f_w=$(clamp fppt_watts "$FPPT_WATTS"); p_w=$(clamp sppt_watts "$SPPT_WATTS")
   fi
+  # 按 G-Helper SetPower() 顺序: A3(SPL) -> A0(sPPT) -> C1(fPPT)
   wr "$ASUS_WMI/ppt_pl1_spl" "$s_w"
-  wr "$ASUS_WMI/ppt_fppt" "$f_w"
   wr "$ASUS_WMI/ppt_pl2_sppt" "$p_w"
+  wr "$ASUS_WMI/ppt_fppt" "$f_w"
+  # C1(EC 0x2D) 会连带把 SPL 拉到 fPPT；DSDT 中 A3 的真实动作是
+  # MP1 0x4A(arg=mW)，在 C1 之后再直写一次即可独立设定 SPL（与 Windows 一致）
+  smu "$MP1_SET_SPL" "$((s_w * 1000))" mp1_smu >/dev/null
   (( DRY )) && return 0
   for (( i = 0; i < 24; i++ )); do
     s=$(pm_milli "$PM_STAPM_LIMIT"); f=$(pm_milli "$PM_FAST_LIMIT"); p=$(pm_milli "$PM_SLOW_LIMIT")

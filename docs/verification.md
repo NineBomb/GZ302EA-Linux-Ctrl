@@ -80,4 +80,8 @@ pwm_enable       : pwm1=1 pwm2=1
 - `set_ppt` 支持 SPL / fPPT / sPPT 三项独立设定与校验（配置键 `*_SPL_WATTS` / `*_FPPT_WATTS` / `*_SPPT_WATTS`，旧单值 `*_PPT_WATTS` 仍兼容 JSON 旧配置）
 - 性能档永久固化：`SPL=97W`、`fPPT=105W`、`sPPT=110W`、`APU=140W`、`CPU CO=-30`、`GPU CO=-10`、`Tctl=99°C`；菜单功耗页相应拆为 4 个独立可调行
 - 部署后实机读回：PM table `0x000/0x008/0x010/0x018` = 105/105/110/140W，GPU CO -10，CPU CO -30
-- **固件限制发现**：本机 GZ302EA 的 `ppt_pl1_spl` sysfs 与 SMU MP1 `0x14` / PSMU `0x31` 均无法独立改 SPL，SPL 始终跟随 fPPT（写 `ppt_fppt=97` 后 SPL 也变 97；写 105 后 SPL 变 105）。因此 SPL=97 与 fPPT=105 无法同时成立；脚本校验改为接受 SPL 跟随 fPPT 并在日志输出明确警告，服务不会因此失败。
+- **DSDT 逆向结论（纠正早先「固件锁定」误判）**：
+  - G-Helper `SetPower()` 走 `\\.\ATKACPI` IOCTL `0x0022240C`，依次写 `A3(0x001200A3)=SPL`、`A0(0x001200A0)=sPPT`、`C1(0x001200C1)=fPPT`；Linux `asus-wmi` 的 `ppt_pl1_spl`/`ppt_pl2_sppt`/`ppt_fppt` 映射到完全相同的 DEVID，并调用同一 WMI DEVS 方法
+  - DSDT `_SB.ATKD.WMNB` 中：`A0` → `WEBC(0x28,1,IIA1)`；`C1` → `WEBC(0x2D,1,IIA1)`；`A3` → `SSZE=7; MSID=0x2E; DECI=IIA1*1000; ALIB(0x0C,DPTI)` → SSDT1 `A032` → `A018(0x4A, ...)` → **MP1 mailbox (0x03B10928/78/98) 命令 `0x4A`，参数 mW**
+  - 单独写 `ppt_fppt` 会经 EC 连带把 SPL 拉到 fPPT，必须按 DSDT 在 C1 之后补发 **MP1 `0x4A` = SPL×1000 mW** 才能独立固定 SPL；实测 `MP1 0x4A(97000)` 返回 OK，SPL≈97.5W 与 fPPT=105W、sPPT=110W 共存
+  - 脚本 `set_ppt` 已按此顺序实现（A3→A0→C1→MP1 `0x4A`），并保留 SPL 跟随 fPPT 时的明确警告以防其他固件差异
