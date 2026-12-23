@@ -102,3 +102,9 @@ pwm_enable       : pwm1=1 pwm2=1
 
 - `CPU_CO`：`-30` → **`0`**，`GPU_CO`：`-5` → **`0`**（不降压）
 - PPT 93/97/105W、APU 97W、Tctl 99°C、风扇曲线均不变
+
+## 2026-12-23 竞态规避版（不修改 ASUS WMI/ACPI 平台档位）
+
+- 新增 `SKIP_PLATFORM_PROFILE=1`：`apply` 时跳过 `platform_profile` / `throttle_thermal_policy` 写入，保持 `balanced`/ttp=0，规避 `DEVS(0x00120075)` 的 15 组 SMU 参数 + EC `0x11=0x04` 竞态
+- 其余全部启用：`SPL=93 / fPPT=97 / sPPT=105 / APU=97 W`、`CPU_CO=-40`、`GPU_CO=-10`、`Tctl=99°C`、Windows 8 点风扇曲线、`governor/EPP=performance`
+- 重新加载 `ryzen_smu`（0.1.7），恢复 `gz302ea-ctrl.service`，用于 A/B 验证「除平台档位外全套参数」是否稳定

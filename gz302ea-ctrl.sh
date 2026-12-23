@@ -36,11 +36,12 @@ PM_GFXCLK=0x558
 
 # 默认值（可被配置文件覆盖）
 MODE=performance
+SKIP_PLATFORM_PROFILE=1   # 不写 platform_profile / throttle_thermal_policy（避免 ttp=1 竞态）
 PROFILE=performance
 GOVERNOR=performance
 EPP=performance
-CPU_CO=0
-GPU_CO=0
+CPU_CO=-40
+GPU_CO=-10
 TCTL=99
 SPL_WATTS=93
 FPPT_WATTS=97
@@ -143,7 +144,7 @@ save_conf() {
   local f=${1:-$CONF}
   {
     printf '# GZ302EA-Linux-Ctrl 配置文件（纯 shell 变量，菜单可键盘编辑）\n'
-    printf 'MODE=%s\nGOVERNOR=%s\nEPP=%s\n' "$MODE" "$GOVERNOR" "$EPP"
+    printf 'MODE=%s\nSKIP_PLATFORM_PROFILE=%s\nGOVERNOR=%s\nEPP=%s\n' "$MODE" "$SKIP_PLATFORM_PROFILE" "$GOVERNOR" "$EPP"
     printf 'CPU_CO=%s\nGPU_CO=%s\nTCTL=%s\n' "$CPU_CO" "$GPU_CO" "$TCTL"
     printf 'PERF_SPL_WATTS=%s\nPERF_FPPT_WATTS=%s\nPERF_SPPT_WATTS=%s\nPERF_APU_PPT_WATTS=%s\n' "$PERF_SPL_WATTS" "$PERF_FPPT_WATTS" "$PERF_SPPT_WATTS" "$PERF_APU_PPT_WATTS"
     printf 'PERF_FAN_CPU_T="%s"\nPERF_FAN_CPU_P="%s"\n' "$PERF_FAN_CPU_T" "$PERF_FAN_CPU_P"
@@ -479,7 +480,11 @@ cmd_apply() {
     done
     (( ok )) || die "ryzen_smu 节点未就绪"
   fi
-  set_platform_profile "$PROFILE"
+  if (( SKIP_PLATFORM_PROFILE )); then
+    log "跳过 platform_profile / throttle_thermal_policy（保持当前档位不变）"
+  else
+    set_platform_profile "$PROFILE"
+  fi
   set_cpufreq
   set_ppt
   set_apu_ppt "$APU_PPT_WATTS"

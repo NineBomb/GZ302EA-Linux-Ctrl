@@ -8,12 +8,12 @@ ASUS ROG Flow Z13 (GZ302EA) / Ryzen AI MAX+ 395 (Strix Halo) / Radeon 8060S 的 
 
 | 项目 | 值 | 依据 |
 |---|---|---|
-| `platform_profile` | `performance` | 同步 amd-pmf + asus-wmi 两个 provider；直写 `throttle_thermal_policy` 会导致聚合值 `custom` |
+| `platform_profile` | **不修改**（`SKIP_PLATFORM_PROFILE=1`） | 保持当前档位（默认 `balanced`/ttp=0），规避 `0x00120075` Turbo 档的 SMU/EC 竞态；如需手动切换用 `profile` 子命令 |
 | governor / EPP | `performance` | 32 线程 CoreMark 实测 |
 | PPT SPL / fPPT / sPPT | **93 W / 97 W / 105 W** | 三项独立设定，PM table `0x000`/`0x008`/`0x010` 校验 |
 | APU PPT (APU slow) | **97 W** | SMU MP1 `0x23`（mW）+ `ppt_apu_sppt` sysfs，PM table `0x018` 校验 |
-| CPU CO | **`0`** | MP1 `0x4C`，按用户设定固化（不降压） |
-| GPU CO | **`0`** | PSMU `0x1F`，按用户设定固化（不降压；安全边界 -26，脚本硬钳制 `-26..0`） |
+| CPU CO | **`-40`** | MP1 `0x4C`，按用户设定固化 |
+| GPU CO | **`-10`** | PSMU `0x1F`，按用户设定固化（安全边界 -26，脚本硬钳制 `-26..0`） |
 | Tctl 温度墙 | `99 °C` | MP1 `0x19` |
 | 风扇曲线 | Windows G-Helper 参数换算 | CPU 39/49/58/65/73/82/90/103°C → 0/0/0/9/29/70/100/100%；GPU 39/49/59/66/75/83/90/100°C → 0/0/0/7/32/73/100/100%；`pwm_enable=1` |
 
