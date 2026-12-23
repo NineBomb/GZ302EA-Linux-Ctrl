@@ -99,6 +99,20 @@ apply_group() {
          set_governor performance
          set_fan_curve
          log "G10: B0+G1+G2 纯基线复测（零 ryzen_smu、零 SMU 命令、ttp=0）" ;;
+    G11) B0_reset
+         set_governor performance
+         set_fan_curve
+         rm -f /etc/modprobe.d/ryzen_smu-blacklist.conf
+         echo ryzen_smu > /etc/modules-load.d/ryzen_smu.conf
+         modprobe ryzen_smu
+         sleep 0.6
+         smu_cmd 0x15 97000 mp1_smu                                  # fPPT=97 (SPL 跟随)
+         smu_cmd 0x16 105000 mp1_smu                                 # sPPT=105
+         smu_cmd 0x23 97000 mp1_smu                                  # APU slow=97
+         smu_cmd 0x4C $(( (0x100000 - 40) & 0xFFFFFFFF )) mp1_smu    # CPU CO=-40
+         smu_cmd 0x1F $(( (0x100000 - 10) & 0xFFFF )) rsmu           # GPU CO=-10
+         smu_cmd 0x19 99 mp1_smu                                     # Tctl=99
+         log "G11: G10 + ryzen_smu 直写 fPPT97/sPPT105/APU97/CO-40,-10/Tctl99" ;;
     G6) B0_reset
         echo 93  > "$WMI/ppt_pl1_spl"
         echo 97  > "$WMI/ppt_fppt"
