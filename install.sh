@@ -34,6 +34,9 @@ rm -f /usr/local/sbin/gz302ea-ctrl.py /usr/local/sbin/gz302ea-menu.py   # 移除
 [ -f /etc/gz302ea-ctrl.conf ] && cp -a /etc/gz302ea-ctrl.conf /etc/gz302ea-ctrl.conf.bak
 install -m 644 "$SRC/config.conf" /etc/gz302ea-ctrl.conf
 install -m 644 "$SRC/systemd/gz302ea-ctrl.service" /etc/systemd/system/gz302ea-ctrl.service
+# 开机早期 SMU/EC 可能尚未接受 PPT 写入，失败后自动重试（15s 间隔，最多 6 次）
+mkdir -p /etc/systemd/system/gz302ea-ctrl.service.d
+install -m 644 "$SRC/systemd/retry.conf" /etc/systemd/system/gz302ea-ctrl.service.d/retry.conf
 
 echo "==> 启用并启动服务"
 systemctl daemon-reload

@@ -62,7 +62,7 @@ sudo sh install.sh
 MODE=performance
 SKIP_PLATFORM_PROFILE=0
 GOVERNOR=performance  EPP=performance
-CPU_CO=-55  GPU_CO=-20  TCTL=99
+CPU_CO=-30  GPU_CO=-15  TCTL=99
 PERF_SPL_WATTS=93  PERF_FPPT_WATTS=97  PERF_SPPT_WATTS=105  PERF_APU_PPT_WATTS=97
 PERF_FAN_CPU_T/P 与 PERF_FAN_GPU_T/P = Windows G-Helper 8 点曲线
 ```
@@ -74,7 +74,7 @@ sudo /usr/local/sbin/gz302ea-ctrl.sh status
 cat /sys/module/nvme_core/parameters/default_ps_max_latency_us   # 0
 cat /sys/module/amdgpu/parameters/no_vpe_idle_pg                 # 1
 ```
-期望：`platform_profile=performance(ttp=1)`、PM table `SPL=93/fPPT=97/sPPT=105/APU=97`、`Tctl=99`、CPU CO=-55、GPU CO=-10、-20（SMU `0x20` 读回）、`pwm_enable=1/1`。
+期望：`platform_profile=performance(ttp=1)`、PM table `SPL≈93/fPPT=97/sPPT=105/APU=97`、`Tctl=99`、CPU CO=-30、GPU CO=-15（SMU `0x20` 读回 `arg=0xfff1`；历史验收曾用 CPU -55 / GPU -10、-20）、`pwm_enable=1/1`。
 
 ## 回滚
 - `/root/amdgpu.ko.zst.orig`：原版 `amdgpu.ko.zst` 备份；拷回后 `mkinitcpio -P` + 移除启动参数 + 重启。
