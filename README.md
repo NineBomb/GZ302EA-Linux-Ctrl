@@ -98,6 +98,31 @@ sudo gz302ea-menu
 配置文件：`/etc/gz302ea-ctrl.conf`（纯 shell 变量，可直接编辑）。
 状态记录：`/var/lib/gz302ea-ctrl/state.conf`。日志：`/var/log/gz302ea-ctrl.log`。
 
+## 标准接口层（gz302ea-sched）
+
+常驻后端（C 单二进制，约 200KB、RSS <5MB），把上述全部能力转成标准 JSON 协议，
+供上层程序（agent / 脚本 / 未来 Web）调用：
+
+- **传输**：Unix socket `/run/gz302ea-sched/sock`，JSON lines 请求/响应
+- **写入**全部复用 `gz302ea-ctrl.sh` 子命令（保留写后校验闭环）；**遥测直读 sysfs**
+- **红线守卫**：GPU CO [-26,0] / CPU CO [-60,0] / Tctl [80,100] / PPT [5,150]；
+  `gpu_busy_percent` 超过 `SCHED_BUSY_THRESHOLD`（默认 30）时拒绝改 CO 与含 CO 的整体操作（profile/apply/reset）
+- **配置独立** `/etc/gz302ea-sched.conf`（勿与 ctrl.conf 混用——菜单保存会整文件重写吃掉未知键）
+- **单写者**：暂不加锁；人工脚本/TUI 与 daemon last-writer-wins（两路都带写后校验，最终收敛）
+- TUI 菜单冻结原样（source+函数调用契约不变）；`gz302ea-ctl` 是唯一新前端
+
+```bash
+gz302ea-ctl status                     # 只读遥测
+gz302ea-ctl profile balanced           # 整套切档（带载拒绝）
+gz302ea-ctl set gpu-co -20             # 单项调整（响应含 SMU 读回）
+gz302ea-ctl --dry-run apply            # 演练（--dry-run 放命令前）
+gz302ea-ctl raw '{"cmd":"status"}'     # 脚本/agent 直连
+```
+
+`install.sh` 在有 gcc 时自动编译安装（静态优先，失败回退动态）；服务
+`gz302ea-sched.service`（`After=gz302ea-ctrl.service`、`Restart=on-failure`）。
+完整协议、命令表与配置参考：**`docs/api.md`**。
+
 ## 重要注意
 
 1. **GPU CO 硬钳制 `-26..0`**：满频 2900 MHz 下 -27 会导致运算出错黑屏/死机。

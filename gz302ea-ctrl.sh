@@ -2,7 +2,7 @@
 # GZ302EA-Linux-Ctrl —— 零 Python 依赖版（仅 bash + coreutils: od / sleep / tr）
 # ASUS ROG Flow Z13 (GZ302EA) / Ryzen AI MAX+ 395 (Strix Halo) Linux 开机性能与风扇控制
 #
-# 用法: gz302ea-ctrl.sh [apply|status|reset|fan|smu|profile] [--dry-run] [--config PATH]
+# 用法: gz302ea-ctrl.sh [apply|status|reset|fan|smu|profile|cpufreq] [--dry-run] [--config PATH]
 set -u
 
 SMU_DIR=/sys/kernel/ryzen_smu_drv
@@ -277,7 +277,7 @@ set_tctl() {
 
 # set_ppt [SPL fPPT sPPT] —— 不传参时使用当前配置变量
 set_ppt() {
-  local s_w f_w p_w i s f p
+  local s_w f_w p_w i ws f p
   if (( $# >= 3 )); then
     s_w=$(clamp spl_watts "$1"); f_w=$(clamp fppt_watts "$2"); p_w=$(clamp sppt_watts "$3")
     SPL_WATTS=$s_w; FPPT_WATTS=$f_w; SPPT_WATTS=$p_w
@@ -298,16 +298,20 @@ set_ppt() {
   sleep 0.3
   smu 0x15 "$((f_w * 1000))" mp1_smu >/dev/null
   smu 0x16 "$((p_w * 1000))" mp1_smu >/dev/null
+  # SPL 校验以 asus-wmi 读回为准：PM table 的 STAPM_LIMIT(0x000) 随皮肤温度
+  # 动态漂移、不跟随写入值（2026-12-28 实测：写 80 仍读 94.7），不能作 SPL 判据。
+  # fPPT/sPPT 仍用 PM table FAST/SLOW 校验（实测跟随写入，±2W）。
   for (( i = 0; i < 24; i++ )); do
-    s=$(pm_milli "$PM_STAPM_LIMIT"); f=$(pm_milli "$PM_FAST_LIMIT"); p=$(pm_milli "$PM_SLOW_LIMIT")
-    if (( $(abs "$((f - f_w * 1000))") <= 2000 && $(abs "$((p - p_w * 1000))") <= 2000 )) && \
-       (( $(abs "$((s - s_w * 1000))") <= 2000 || $(abs "$((s - f_w * 1000))") <= 2000 )); then
-      log "PPT SPL=$(fmt_milli "$s")W fPPT=${f_w}W sPPT=${p_w}W (PM table 校验通过)"
+    ws=$(rd "$ASUS_WMI/ppt_pl1_spl")
+    f=$(pm_milli "$PM_FAST_LIMIT"); p=$(pm_milli "$PM_SLOW_LIMIT")
+    if [[ "$ws" == "$s_w" ]] && \
+       (( $(abs "$((f - f_w * 1000))") <= 2000 && $(abs "$((p - p_w * 1000))") <= 2000 )); then
+      log "PPT SPL=${s_w}W fPPT=${f_w}W sPPT=${p_w}W (SPL WMI 读回 + f/s PM table 校验通过)"
       return 0
     fi
     sleep 0.25
   done
-  die "PPT 校验失败: 目标 ${s_w}/${f_w}/${p_w}W，PM table=$(fmt_milli "$s")/$(fmt_milli "$f")/$(fmt_milli "$p")W"
+  die "PPT 校验失败: 目标 ${s_w}/${f_w}/${p_w}W，WMI SPL=${ws:-?}，PM table f=$(fmt_milli "$f")/s=$(fmt_milli "$p")W"
 }
 
 set_apu_ppt() {
@@ -513,7 +517,7 @@ main() {
     case "$1" in
       --dry-run) DRY=1; shift ;;
       --config) CONF=${2:?--config 需要路径}; shift 2 ;;
-      apply|status|reset|fan|smu|profile)
+      apply|status|reset|fan|smu|profile|cpufreq)
         if [[ -z "$cmd" ]]; then cmd=$1; shift; else break; fi ;;
       *) break ;;   # 子命令参数，保留给各分支处理
     esac
@@ -527,13 +531,22 @@ main() {
     profile)
       if [[ -n "${1:-}" ]]; then set_platform_profile "$1"; else echo "当前档位: $(rd "$PLATFORM_PROFILE")"; fi
       ;;
+    cpufreq)
+      [[ -n "${1:-}" ]] || die "用法: cpufreq <governor> [epp]"
+      GOVERNOR="$1"
+      [[ -n "${2:-}" ]] && EPP="$2"
+      set_cpufreq ;;
     fan)
       case "${1:-show}" in
         show) cmd_status ;;
         backup) fan_backup force ;;
         restore) restore_fan_curve ;;
         full) fan_full ;;
-        *) die "fan 子命令: show|backup|restore|full" ;;
+        set-curve)
+          (( $# >= 5 )) || die "fan set-curve 需要 4 个参数: <cpu_temps> <cpu_pwms> <gpu_temps> <gpu_pwms>"
+          FAN_CPU_T="$2"; FAN_CPU_P="$3"; FAN_GPU_T="$4"; FAN_GPU_P="$5"
+          apply_fan_curve ;;
+        *) die "fan 子命令: show|backup|restore|full|set-curve" ;;
       esac
       ;;
     smu)

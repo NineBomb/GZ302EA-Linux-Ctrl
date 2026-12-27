@@ -1,2 +1,6 @@
 *.bak
 *.log
+
+# sched build artifacts
+sched/gz302ea-sched
+sched/gz302ea-ctl

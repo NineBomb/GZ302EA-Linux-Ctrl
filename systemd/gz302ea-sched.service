@@ -1,0 +1,17 @@
+[Unit]
+Description=GZ302EA standard control interface daemon (gz302ea-sched)
+Documentation=file:/usr/local/share/doc/gz302ea-ctrl/api.md
+After=gz302ea-ctrl.service systemd-modules-load.service
+ConditionPathExists=/usr/local/sbin/gz302ea-ctrl.sh
+ConditionPathExists=/sys/firmware/acpi/platform_profile
+
+[Service]
+Type=simple
+ExecStart=/usr/local/sbin/gz302ea-sched --config /etc/gz302ea-sched.conf
+Restart=on-failure
+RestartSec=5
+RuntimeDirectory=gz302ea-sched
+RuntimeDirectoryMode=0755
+
+[Install]
+WantedBy=multi-user.target

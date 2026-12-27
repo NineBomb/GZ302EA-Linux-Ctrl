@@ -42,5 +42,40 @@ echo "==> 启用并启动服务"
 systemctl daemon-reload
 systemctl enable gz302ea-ctrl.service
 systemctl restart gz302ea-ctrl.service
+
+echo "==> 编译安装 gz302ea-sched（标准接口层；无 gcc 时跳过）"
+if command -v gcc >/dev/null 2>&1; then
+  SCHED_TMP=$(mktemp -d)
+  SCHED_OK=1
+  for bin in gz302ea-sched gz302ea-ctl; do
+    if gcc -O2 -std=c11 -Wall -Wextra -static -o "$SCHED_TMP/$bin" "$SRC/sched/$bin.c" 2>/dev/null; then
+      :
+    elif gcc -O2 -std=c11 -Wall -Wextra -o "$SCHED_TMP/$bin" "$SRC/sched/$bin.c"; then
+      echo "  注意: $bin 静态链接不可用，已回退动态链接"
+    else
+      SCHED_OK=0
+      echo "  编译失败: $bin" >&2
+    fi
+  done
+  if [ "$SCHED_OK" = 1 ]; then
+    install -m 755 "$SCHED_TMP/gz302ea-sched" /usr/local/sbin/gz302ea-sched
+    install -m 755 "$SCHED_TMP/gz302ea-ctl" /usr/local/bin/gz302ea-ctl
+    [ -f /etc/gz302ea-sched.conf ] && cp -a /etc/gz302ea-sched.conf /etc/gz302ea-sched.conf.bak
+    install -m 644 "$SRC/sched/gz302ea-sched.conf" /etc/gz302ea-sched.conf
+    install -m 644 "$SRC/systemd/gz302ea-sched.service" /etc/systemd/system/gz302ea-sched.service
+    mkdir -p /usr/local/share/doc/gz302ea-ctrl
+    install -m 644 "$SRC/docs/api.md" /usr/local/share/doc/gz302ea-ctrl/api.md
+    systemctl daemon-reload
+    systemctl enable gz302ea-sched.service
+    systemctl restart gz302ea-sched.service
+    echo "  installed: /usr/local/sbin/gz302ea-sched /usr/local/bin/gz302ea-ctl"
+  else
+    echo "  sched 编译失败，主服务不受影响" >&2
+  fi
+  rm -rf "$SCHED_TMP"
+else
+  echo "  未找到 gcc，跳过 gz302ea-sched（安装 gcc 后重跑 install.sh 即可）"
+fi
+
 echo "==> 完成"
 /usr/local/sbin/gz302ea-ctrl.sh status

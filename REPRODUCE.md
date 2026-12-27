@@ -66,15 +66,17 @@ CPU_CO=-30  GPU_CO=-15  TCTL=99
 PERF_SPL_WATTS=93  PERF_FPPT_WATTS=97  PERF_SPPT_WATTS=105  PERF_APU_PPT_WATTS=97
 PERF_FAN_CPU_T/P 与 PERF_FAN_GPU_T/P = Windows G-Helper 8 点曲线
 ```
-`install.sh` 会停用旧服务、安装 `gz302ea-ctrl.service`（enabled + active）。
+`install.sh` 会停用旧服务、安装 `gz302ea-ctrl.service`（enabled + active）；有 gcc 时还会编译安装标准接口层 `gz302ea-sched`（daemon + `gz302ea-ctl` CLI，静态优先、失败回退动态），无 gcc 则跳过、装好后重跑即可。
 
 ### 5. 验收
 ```bash
 sudo /usr/local/sbin/gz302ea-ctrl.sh status
 cat /sys/module/nvme_core/parameters/default_ps_max_latency_us   # 0
 cat /sys/module/amdgpu/parameters/no_vpe_idle_pg                 # 1
+systemctl is-active gz302ea-sched                                # active（若装了 sched）
+gz302ea-ctl status | head -8                                    # 遥测 JSON，读回值应与脚本 status 一致
 ```
-期望：`platform_profile=performance(ttp=1)`、PM table `SPL≈93/fPPT=97/sPPT=105/APU=97`、`Tctl=99`、CPU CO=-30、GPU CO=-15（SMU `0x20` 读回 `arg=0xfff1`；历史验收曾用 CPU -55 / GPU -10、-20）、`pwm_enable=1/1`。
+期望：`platform_profile=performance(ttp=1)`、PM table `SPL≈93/fPPT=97/sPPT=105/APU=97`、`Tctl=99`、CPU CO=-30、GPU CO=-15（SMU `0x20` 读回 `arg=0xfff1`；历史验收曾用 CPU -55 / GPU -10、-20）、`pwm_enable=1/1`；`gz302ea-sched` active 且 `gz302ea-ctl status` 正常返回。
 
 ## 回滚
 - `/root/amdgpu.ko.zst.orig`：原版 `amdgpu.ko.zst` 备份；拷回后 `mkinitcpio -P` + 移除启动参数 + 重启。
@@ -86,6 +88,8 @@ cat /sys/module/amdgpu/parameters/no_vpe_idle_pg                 # 1
 |---|---|
 | `gz302ea-ctrl.sh` / `gz302ea-menu` | 零 Python 依赖主程序与 TUI 菜单 |
 | `install.sh` / `uninstall.sh` | 部署与回滚 |
+| `sched/gz302ea-sched.c` / `sched/gz302ea-ctl.c` | 标准接口层 daemon 与 CLI（C，install.sh 编译） |
+| `docs/api.md` | 标准接口协议权威定义（安装至 /usr/local/share/doc/gz302ea-ctrl/） |
 | `patches/no_vpe_idle_pg.patch` | 内核 VPE 电源门控补丁 |
 | `scripts/build-amdgpu-patched.sh` | 补丁模块一键复刻脚本 |
 | `docs/SMU竞态-深度分析报告.md` | 全部 A/B 实测、上游依据、全故障链与归因修正 |
