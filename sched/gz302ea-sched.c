@@ -406,6 +406,16 @@ static int read_state_cpu_co(long *out)
     return conf_lookup_long(p, "CPU_CO", out);
 }
 
+/* GPU CO 期望值（state.conf 记录的最近写入）。与 0x20 运行态读回背离即「SMU 回默认」
+ * 信号——2026-12-28 取证：回默认由两条路径触发（开机固件默认推送竞态 / GPU fault
+ * reinit），常伴随 crucible 侧 GPU 异常，应作为告警而非静默回写对象。 */
+static int read_state_gpu_co(long *out)
+{
+    char p[320];
+    snprintf(p, sizeof p, "%s/state.conf", g_state_dir);
+    return conf_lookup_long(p, "GPU_CO", out);
+}
+
 /* 标识符白名单（governor/epp 等会进 shell 命令行的自由文本） */
 static int safe_token(const char *s)
 {
@@ -474,6 +484,8 @@ static void collect_telemetry(struct sbuf *b)
     int have_smu = smu_available();
     int gco = 0; int have_gco = have_smu && get_gpu_co(&gco);
     long cpu_co = 0; int have_cpu_co = read_state_cpu_co(&cpu_co);
+    long gpu_exp = 0; int have_gpu_exp = read_state_gpu_co(&gpu_exp);
+    int revert_suspect = (have_gco && have_gpu_exp && (long)gco != gpu_exp);
     int busy = gpu_busy_percent();
 
     sb_add(b, "{");
@@ -492,6 +504,8 @@ static void collect_telemetry(struct sbuf *b)
 
     sb_addf(b, "\"cpu_co_written\":"); if (have_cpu_co) sb_addf(b, "%ld", cpu_co); else sb_add(b, "null"); sb_add(b, ",");
     sb_addf(b, "\"gpu_co\":"); if (have_gco) sb_addf(b, "%d", gco); else sb_add(b, "null"); sb_add(b, ",");
+    sb_addf(b, "\"expected_gpu_co\":"); if (have_gpu_exp) sb_addf(b, "%ld", gpu_exp); else sb_add(b, "null"); sb_add(b, ",");
+    sb_addf(b, "\"revert_suspect\":%s,", revert_suspect ? "true" : "false");
 
     sb_addf(b, "\"tctl_limit_c\":"); sb_add_num_or_null(b, tctl); sb_add(b, ",");
 
@@ -1156,6 +1170,8 @@ int main(int argc, char **argv)
            g_socket, g_busy_threshold, g_telemetry_intval, PROTOCOL_VERSION);
 
     time_t last_sample = time(NULL);
+    time_t last_revert_check = 0;
+    int last_suspect = -1;
     while (!g_stop) {
         fd_set rf;
         FD_ZERO(&rf);
@@ -1176,11 +1192,30 @@ int main(int argc, char **argv)
                 close(c);
             }
         }
-        if (g_telemetry_intval > 0) {
-            time_t now = time(NULL);
-            if (now - last_sample >= g_telemetry_intval) {
-                sample_telemetry();
-                last_sample = now;
+        time_t now = time(NULL);
+        if (g_telemetry_intval > 0 && now - last_sample >= g_telemetry_intval) {
+            sample_telemetry();
+            last_sample = now;
+        }
+        /* 回默认告警心跳：每 60s 用 0x20 运行态读回对比 state.conf 期望值，
+         * 状态翻转才写 journald（开机固件默认推送 / GPU fault reinit 的伴生
+         * 信号，2026-12-28 取证）。只报警不自动回写：负载期盲写 CO 是红线。 */
+        if (now - last_revert_check >= 60) {
+            last_revert_check = now;
+            long gexp = 0;
+            int gco2 = 0;
+            int susp = 0;
+            if (smu_available() && read_state_gpu_co(&gexp) && get_gpu_co(&gco2) && (long)gco2 != gexp)
+                susp = 1;
+            if (last_suspect < 0) {
+                last_suspect = susp;
+            } else if (susp != last_suspect) {
+                if (susp)
+                    syslog(LOG_WARNING, "疑似 SMU 回默认：GPU CO 运行态=%d 期望=%ld（state.conf）——"
+                           "请查 dmesg amdgpu fault/reset；负载期勿盲写 CO", gco2, gexp);
+                else
+                    syslog(LOG_INFO, "SMU 回默认告警解除：GPU CO 运行态=%d 与期望=%ld 一致", gco2, gexp);
+                last_suspect = susp;
             }
         }
     }

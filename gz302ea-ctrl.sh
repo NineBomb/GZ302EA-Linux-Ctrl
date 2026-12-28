@@ -265,14 +265,23 @@ set_cpu_co() {
 }
 
 set_tctl() {
-  local t=$1 rsp actual
+  local t=$1 rsp actual i
   t=$(clamp tctl "$t")
-  rsp=$(smu "$MP1_SET_TCTL" "$t" mp1_smu)
-  (( DRY )) && return 0
-  sleep 0.2
-  actual=$(pm_milli "$PM_TCTL_LIMIT")
-  (( $(abs "$((actual - t * 1000))") <= 1500 )) || die "Tctl 校验失败: 目标 ${t}°C，PM table=$(fmt_milli "$actual")°C (rsp=$rsp)"
-  log "Tctl = ${t}°C (PM table 读回 $(fmt_milli "$actual")°C)"
+  if (( DRY )); then smu "$MP1_SET_TCTL" "$t" mp1_smu >/dev/null; return 0; fi
+  # 开机早期固件仍在异步推默认限值，早写入可能被受理(rsp=1)后又被默认表覆盖
+  # （2026-12-28 取证：boot@05:57 写入 rsp=1 但 PM 表仍读默认 95.0，19s 后重写才生效；
+  # 另两次开机同偏移直接成功——抖动竞态，内核侧无可见事件）。
+  # 改为「写→读回」沉降循环：每 1s 写+读一次，最多 10 轮。TCTL 是温度限值，重复写安全。
+  for (( i = 0; i < 10; i++ )); do
+    rsp=$(smu "$MP1_SET_TCTL" "$t" mp1_smu)
+    sleep 1
+    actual=$(pm_milli "$PM_TCTL_LIMIT")
+    if (( $(abs "$((actual - t * 1000))") <= 1500 )); then
+      log "Tctl = ${t}°C (PM table 读回 $(fmt_milli "$actual")°C，沉降探测第 $((i + 1)) 轮生效)"
+      return 0
+    fi
+  done
+  die "Tctl 校验失败: 目标 ${t}°C，PM table=$(fmt_milli "$actual")°C (rsp=$rsp，写-读沉降探测 10 轮未生效)"
 }
 
 # set_ppt [SPL fPPT sPPT] —— 不传参时使用当前配置变量
@@ -485,17 +494,50 @@ cmd_apply() {
     done
     (( ok )) || die "ryzen_smu 节点未就绪"
   fi
+  # ===== 逐项幂等（2026-12-28 教训）：先只读快照各回读项，已等于目标则整组跳过 SMU 写。
+  # 开机校验失败时 systemd 整单重试会重写 CPU/GPU CO，若恰逢 crucible 灌权重窗口即构成
+  # 「带载改 CO」（boot@05:57 重试与加载重叠，22min 后 GPU wedge 硬冻）。
+  # 判据：GPU CO 用 SMU 0x20 运行态读回，TCTL/PPT/APU 用 PM table / WMI 读回，
+  # SPL 用 asus-wmi 读回；CPU CO 无读回命令，仅在「state 记录=目标且其余各项均无
+  # 回默认迹象」时跳过——回默认是成组事件（GPU CO 0 + TCTL 95 + PPT 默认同现），
+  # 任一项偏离即整组重写（含不可读的 CPU CO）。
+  local gpu_now t_now spl_now f_now s_now apu_now st_cpu all_at_target=0
+  if (( ! DRY )); then
+    gpu_now=$(get_gpu_co)
+    t_now=$(pm_milli "$PM_TCTL_LIMIT")
+    spl_now=$(rd "$ASUS_WMI/ppt_pl1_spl")
+    f_now=$(pm_milli "$PM_FAST_LIMIT"); s_now=$(pm_milli "$PM_SLOW_LIMIT")
+    apu_now=$(pm_milli "$PM_APU_SLOW_LIMIT")
+    st_cpu=$(sed -n 's/^CPU_CO=//p' "$STATE_FILE" 2>/dev/null | head -1)
+    if [[ "$gpu_now" == "$GPU_CO" ]] &&
+       [[ "${spl_now:-x}" == "$SPL_WATTS" ]] &&
+       (( $(abs "$((t_now - TCTL * 1000))") <= 1500 )) &&
+       (( $(abs "$((f_now - FPPT_WATTS * 1000))") <= 2000 )) &&
+       (( $(abs "$((s_now - SPPT_WATTS * 1000))") <= 2000 )) &&
+       (( $(abs "$((apu_now - APU_PPT_WATTS * 1000))") <= 2000 )) &&
+       [[ "${st_cpu:-x}" == "$CPU_CO" ]]; then
+      all_at_target=1
+    fi
+  fi
   if (( SKIP_PLATFORM_PROFILE )); then
     log "跳过 platform_profile / throttle_thermal_policy（保持当前档位不变）"
+  elif (( ! DRY )) && [[ "$(rd "$PLATFORM_PROFILE")" == "$PROFILE" ]]; then
+    log "platform_profile 已是 $PROFILE，跳过"
   else
     set_platform_profile "$PROFILE"
   fi
   set_cpufreq
-  set_ppt
-  set_apu_ppt "$APU_PPT_WATTS"
-  set_cpu_co "$CPU_CO"
-  set_gpu_co "$GPU_CO"
-  set_tctl "$TCTL"
+  if (( all_at_target )); then
+    log "SMU 各项快照=目标（Tctl=$(fmt_milli "$t_now")°C GPU CO=$gpu_now SPL=$spl_now f/s=$(fmt_milli "$f_now")/$(fmt_milli "$s_now")W APU=$(fmt_milli "$apu_now")W CPU_CO 记录=$st_cpu），跳过全部 SMU 写"
+  else
+    # TCTL 先行：set_tctl 自带写-读沉降循环，作为「固件默认推送窗口已过」的门闸，
+    # 通过后再动 CO 与 PPT，避免在窗口内早写被固件默认覆盖、又被整单重试带进负载期。
+    set_tctl "$TCTL"
+    set_ppt
+    set_apu_ppt "$APU_PPT_WATTS"
+    set_gpu_co "$GPU_CO"
+    set_cpu_co "$CPU_CO"
+  fi
   apply_fan_curve
   log "=== 应用完成 ==="
   (( DRY )) || cmd_status

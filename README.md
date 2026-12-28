@@ -100,13 +100,21 @@ sudo gz302ea-menu
 
 ## 标准接口层（gz302ea-sched）
 
-常驻后端（C 单二进制，约 200KB、RSS <5MB），把上述全部能力转成标准 JSON 协议，
+常驻后端（C 静态单二进制 ~1.1MB），把上述全部能力转成标准 JSON 协议，
 供上层程序（agent / 脚本 / 未来 Web）调用：
 
 - **传输**：Unix socket `/run/gz302ea-sched/sock`，JSON lines 请求/响应
 - **写入**全部复用 `gz302ea-ctrl.sh` 子命令（保留写后校验闭环）；**遥测直读 sysfs**
 - **红线守卫**：GPU CO [-26,0] / CPU CO [-60,0] / Tctl [80,100] / PPT [5,150]；
   `gpu_busy_percent` 超过 `SCHED_BUSY_THRESHOLD`（默认 30）时拒绝改 CO 与含 CO 的整体操作（profile/apply/reset）
+- **apply 逐项幂等**（2026-12-28 加固）：脚本 `apply` 先只读快照 GPU CO（0x20 运行态）/
+  TCTL / PPT / APU 回读与 state 记录，**全部=目标则整组跳过 SMU 写**（开机重试、周期校验
+  对稳态机器零写入）；任一项回默认则整组重写（含无读回的 CPU CO）。`set_tctl` 自带
+  写→读回沉降循环（1s×10），容忍开机固件默认推送竞态，避免整单失败触发 systemd 重试、
+  在 crucible 加载窗口重写 CO
+- **回默认告警**：daemon 每 60s 对比 0x20 运行态与 state.conf 期望，遥测输出
+  `revert_suspect` 并在翻转时写 journald WARNING（开机默认推送 / amdgpu fault 的伴生
+  信号——是告警不是自动回写对象）
 - **配置独立** `/etc/gz302ea-sched.conf`（勿与 ctrl.conf 混用——菜单保存会整文件重写吃掉未知键）
 - **单写者**：暂不加锁；人工脚本/TUI 与 daemon last-writer-wins（两路都带写后校验，最终收敛）
 - TUI 菜单冻结原样（source+函数调用契约不变）；`gz302ea-ctl` 是唯一新前端

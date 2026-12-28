@@ -92,6 +92,8 @@
   "epp": "performance",
   "cpu_co_written": -30,
   "gpu_co": -15,
+  "expected_gpu_co": -15,
+  "revert_suspect": false,
   "tctl_limit_c": 99.0,
   "ppt_w": { "spl": 93, "fppt": 97.0, "sppt": 105.0, "apu": 97.0, "stapm": 94.7, "current": 12.4 },
   "gpu": { "vddgfx_v": 0.912, "gfxclk_mhz": 400.0, "gfxtemp_c": 45.1, "busy_percent": 0 },
@@ -113,6 +115,10 @@
 - 其余功率/电压/频率/温度为 PM table float32 解码（毫单位 → 一位小数）；读不到为 `null`
 - `cpu_co_written`：脚本 state.conf 的最近写入记录（CPU CO 无读回命令）
 - `gpu_co`：SMU 0x20 实时读回；ryzen_smu 未就绪为 `null`
+- `expected_gpu_co` / `revert_suspect`：state.conf 期望值与运行态读回；两者背离时
+  `revert_suspect=true`——SMU 限值被回默认（开机固件默认推送竞态 / amdgpu fault
+  reinit 的伴生信号，2026-12-28 取证）。daemon 每 60s 心跳检查，翻转时写 journald
+  WARNING。**这是告警信号：应先查 `dmesg` amdgpu fault/reset，勿在负载期盲写 CO。**
 - `cpu_temp_c`：k10temp `temp1_input`（Tctl 真温度）；`gpu.gpu` 温度来自 PM table
 
 ## 6. CLI（gz302ea-ctl）
