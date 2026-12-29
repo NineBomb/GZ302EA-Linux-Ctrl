@@ -42,9 +42,9 @@ CPU CO=-40, GPU CO=-10, Tctl=99°C, Windows 风扇曲线, governor/EPP=performan
 | `platform_profile` | `performance`（`ttp=1`） | `/sys/firmware/acpi/platform_profile` |
 | `ryzen_smu` | 已加载，`gz302ea-ctrl.service` enabled + active | `/etc/modules-load.d/ryzen_smu.conf` |
 | governor / EPP | `performance` | cpufreq |
-| PPT | SPL=93 / fPPT=97 / sPPT=105 / APU=97 W | `asus-wmi` A3/A0/C1/B0 + SMU MP1 |
+| PPT | SPL=80 / fPPT=88 / sPPT=95 / APU=88 W（2026-12-30 固化） | `asus-wmi` A3/A0/C1/B0 + SMU MP1 |
 | CPU CO / GPU CO | `-30` / `-15` | MP1 `0x4C` / RSMU `0x1F` |
-| Tctl 温度墙 | `97 °C`（2026-12-30 固化） | MP1 `0x19` |
+| Tctl 温度墙 | `95 °C`（2026-12-30 固化；**与 SMU 固件默认值重合**，门闸与签名逻辑已适配，见下） | MP1 `0x19` |
 | 风扇曲线 | Windows G-Helper 参数换算 | WMI `0x00110024/25`，CPU 39/49/58/65/73/82/90/103°C → 0/0/0/9/29/70/100/100%；GPU 39/49/59/66/75/83/90/100°C → 0/0/0/7/32/73/100/100%；`pwm_enable=1` |
 
 必需内核启动参数（`/boot/loader/entries/arch*.conf`）：
@@ -111,12 +111,15 @@ sudo gz302ea-menu
   TCTL / PPT / APU 回读与 state 记录，**全部=目标则整组跳过 SMU 写**（开机重试、周期校验
   对稳态机器零写入）；任一项回默认则整组重写（含无读回的 CPU CO）。`set_tctl` 自带
   写→读回沉降循环（1s×10），容忍开机固件默认推送竞态，避免整单失败触发 systemd 重试、
-  在 crucible 加载窗口重写 CO
-- **回默认告警（2026-12-29 双签名去噪）**：daemon 每 60s 对比 0x20 运行态与 state.conf
-  期望，遥测输出 `revert_suspect`；告警需 **TCTL 交叉验证**——背离+TCTL≈95（双签名）
-  才 WARNING，单签名先记 INFO（power-gating 让 0x20 瞬时读 0 而 PM table 不动，12-29
-  单签名自愈 ×4 实证），连续两心跳持续才升级。开机默认推送 / amdgpu fault 的伴生信号
-  ——是告警不是自动回写对象
+  在 crucible 加载窗口重写 CO。**2026-12-30 适配**：固化墙 TCTL=95 与固件默认相同，
+  沉降门闸读回恒真会假通过——目标≈95 时先以哨兵 99°C 跑门闸（非默认读回被受理=窗口
+  已过）再落真实值，堵住 boot@05:57 吞写失败模式的复发通道
+- **回默认告警（2026-12-29 双签名去噪；2026-12-30 PPT 签名适配）**：daemon 每 60s 对比
+  0x20 运行态与 state.conf 期望，遥测输出 `revert_suspect`；签名一 = TCTL≈默认 95
+  交叉验证，但固化墙=95 后该签名恒真失效，判别落到**签名二 = PPT 偏离档位期望 >3W**
+  （真回默认是成组事件 PPT 同动；power-gating 只让 0x20 瞬时读 0 而 PM table 不动，
+  12-29 单签名自愈 ×4 实证）。签名成立才 WARNING，无签名先记 INFO，连续两心跳持续
+  才升级。开机默认推送 / amdgpu fault 的伴生信号——是告警不是自动回写对象
 - **vm.* 看门狗**（2026-12-29 起 vm.* 命名空间本仓独管，引擎处理会签）：每心跳对照
   `vm/98-perf-tuning.conf` 准绳（现读文件，改值即生效），偏离即 journald WARNING
   「vm-drift:」（引擎处理按关键字订阅），恢复即解除；与 `vm-boot-snapshot.service`

@@ -42,18 +42,18 @@ GOVERNOR=performance
 EPP=performance
 CPU_CO=-55
 GPU_CO=-20
-TCTL=97
-SPL_WATTS=93
-FPPT_WATTS=97
-SPPT_WATTS=105
-APU_PPT_WATTS=97
+TCTL=95
+SPL_WATTS=80
+FPPT_WATTS=88
+SPPT_WATTS=95
+APU_PPT_WATTS=88
 FAN_CPU_T="39 49 58 65 73 82 90 103"
 FAN_CPU_P="0 0 0 23 74 178 255 255"
 FAN_GPU_T="39 49 59 66 75 83 90 100"
 FAN_GPU_P="0 0 0 18 82 186 255 255"
 
 # 三档预设默认值（配置可覆盖）
-PERF_SPL_WATTS=93; PERF_FPPT_WATTS=97; PERF_SPPT_WATTS=105; PERF_APU_PPT_WATTS=97
+PERF_SPL_WATTS=80; PERF_FPPT_WATTS=88; PERF_SPPT_WATTS=95; PERF_APU_PPT_WATTS=88
 PERF_FAN_CPU_T="$FAN_CPU_T"; PERF_FAN_CPU_P="$FAN_CPU_P"
 PERF_FAN_GPU_T="$FAN_GPU_T"; PERF_FAN_GPU_P="$FAN_GPU_P"
 BAL_SPL_WATTS=80;  BAL_FPPT_WATTS=90;   BAL_SPPT_WATTS=95;   BAL_APU_PPT_WATTS=80
@@ -532,6 +532,13 @@ cmd_apply() {
   else
     # TCTL 先行：set_tctl 自带写-读沉降循环，作为「固件默认推送窗口已过」的门闸，
     # 通过后再动 CO 与 PPT，避免在窗口内早写被固件默认覆盖、又被整单重试带进负载期。
+    # 2026-12-30 适配（TCTL=95 固化=固件默认值）：目标墙与固件默认相同时读回恒真，
+    # 门闸会在第 1 轮假通过（boot@05:57 吞写失败模式的复发通道）——先用哨兵 99°C
+    # 跑沉降门闸（SMU 受理非默认读回 = 窗口已过），再落真实目标。
+    if (( $(abs "$((TCTL - 95))") <= 1 )) && (( ! DRY )); then
+      log "目标 TCTL=${TCTL}°C 与固件默认 95 重合（读回签名恒真）：先以哨兵 99°C 跑沉降门闸"
+      set_tctl 99
+    fi
     set_tctl "$TCTL"
     set_ppt
     set_apu_ppt "$APU_PPT_WATTS"

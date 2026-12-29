@@ -416,6 +416,20 @@ static int read_state_gpu_co(long *out)
     return conf_lookup_long(p, "GPU_CO", out);
 }
 
+/* 当前档位期望 fPPT/sPPT：按 MODE 解析档位前缀后读 g_conf 的 *_WATTS——
+ * 供「固化温度墙=固件默认 95」时改用 PPT 签名判别回默认（2026-12-30 TCTL=95 固化适配） */
+static int conf_expect_ppt(const char *suffix, long *out)
+{
+    char mode[64] = "performance", key[80];
+    conf_lookup(g_conf, "MODE", mode, sizeof mode);
+    switch (mode[0]) {
+        case 'b': case 'B': snprintf(key, sizeof key, "BAL_%s", suffix); break;
+        case 'q': case 'Q': snprintf(key, sizeof key, "QUIET_%s", suffix); break;
+        default:            snprintf(key, sizeof key, "PERF_%s", suffix); break;
+    }
+    return conf_lookup_long(g_conf, key, out);
+}
+
 /* ---------------- vm.* 参数看门狗（vm.* 命名空间 395AI-性能调优 独管，2026-12-29 引擎处理会签） ----------------
  * 期望值每心跳从 VM_EXPECT_CONF 现读（管理员改文件即生效，无需重启 daemon）；
  * 运行态≠期望 → LOG_WARNING「vm-drift: …」（journald grep "vm-drift" 可订阅，
@@ -1249,11 +1263,14 @@ int main(int argc, char **argv)
         if (now - last_revert_check >= 60) {
             last_revert_check = now;
             vm_watch_tick();
-            /* 回默认告警心跳（2026-12-29 去噪升级）：0x20 运行态读回 ≠ state.conf 期望值时，
-             * 交叉验证 PM table TCTL——真回默认必连带 TCTL 回默认 95.0（2026-12-28 双路径
-             * 取证），而 power-gating 只让 0x20 瞬时读 0、TCTL 不动（2026-12-29 单签名
-             * 自愈 ×4 实证）。双签名 → WARNING 立即；单签名 → 疑似 power-gating 记 INFO，
-             * 连续两心跳持续才升级 WARNING。只报警不自动回写：负载期盲写 CO 是红线。 */
+            /* 回默认告警心跳（2026-12-29 去噪；2026-12-30 PPT 签名适配）：0x20 运行态读回
+             * ≠ state.conf 期望值时交叉验证，成立才 WARNING。签名一 = PM TCTL≈固件默认 95
+             * （2026-12-28 双路径取证），但固化目标墙本身=95 时该签名恒真、失去判别力
+             * （TCTL 现固化 95），此时判别完全落到签名二 = PPT 签名：PM fPPT/sPPT 任一项
+             * 偏离档位期望 >3W（真回默认是成组事件、PPT 同动，2026-12-28 取证；
+             * power-gating 不动 PPT，2026-12-29 单签名自愈 ×4 实证）。
+             * 签名成立 → WARNING 立即；无签名 → 疑似 power-gating 记 INFO，连续两心跳
+             * 持续才升级。只报警不自动回写：负载期盲写 CO 是红线。 */
             long gexp = 0;
             int gco2 = 0;
             int susp = 0;
@@ -1263,6 +1280,19 @@ int main(int argc, char **argv)
                 tctl_m = pm_milli(PM_TCTL_LIMIT);
             }
             int tctl_def = (tctl_m >= 0 && labs(tctl_m - 95000) <= 1500);
+            /* 目标墙≈默认 95 → TCTL 签名失去判别力（2026-12-30 TCTL=95 固化适配） */
+            long exp_t = -1;
+            conf_lookup_long(g_conf, "TCTL", &exp_t);
+            int tctl_sig_ok = (exp_t < 0 || labs(exp_t * 1000 - 95000) > 1500);
+            int ppt_moved = 0;
+            if (susp) {
+                long ef = 0, es = 0, pf = pm_milli(PM_FAST_LIMIT), ps = pm_milli(PM_SLOW_LIMIT);
+                if (conf_expect_ppt("FPPT_WATTS", &ef) && ef > 0 && pf >= 0 && labs(pf - ef * 1000) > 3000)
+                    ppt_moved = 1;
+                if (conf_expect_ppt("SPPT_WATTS", &es) && es > 0 && ps >= 0 && labs(ps - es * 1000) > 3000)
+                    ppt_moved = 1;
+            }
+            int sig = (tctl_def && tctl_sig_ok) || ppt_moved;
             char tctl_str[24];
             if (tctl_m >= 0)
                 snprintf(tctl_str, sizeof tctl_str, "%.1f°C", (double)tctl_m / 1000.0);
@@ -1270,15 +1300,17 @@ int main(int argc, char **argv)
                 snprintf(tctl_str, sizeof tctl_str, "未读到");
             if (last_suspect < 0) {
                 /* 首拍静默初始化（含开机固件默认推送窗内的初始背离，交沉降/apply 处理） */
-                last_suspect = susp ? (tctl_def ? 2 : 1) : 0;
+                last_suspect = susp ? (sig ? 2 : 1) : 0;
             } else if (susp && last_suspect == 0) {
-                if (tctl_def) {
-                    syslog(LOG_WARNING, "SMU 回默认（双签名）: GPU CO 运行态=%d 期望=%ld，Tctl=%s——"
-                           "查 dmesg amdgpu fault/reset；负载期勿盲写 CO", gco2, gexp, tctl_str);
+                if (sig) {
+                    const char *sig_desc = (tctl_def && tctl_sig_ok)
+                        ? (ppt_moved ? "TCTL+PPT" : "TCTL") : "PPT";
+                    syslog(LOG_WARNING, "SMU 回默认（签名成立:%s）: GPU CO 运行态=%d 期望=%ld，Tctl=%s——"
+                           "查 dmesg amdgpu fault/reset；负载期勿盲写 CO", sig_desc, gco2, gexp, tctl_str);
                     last_suspect = 2;
                 } else {
-                    syslog(LOG_INFO, "SMU 回默认疑似（单签名，疑 power-gating）: GPU CO 运行态=%d "
-                           "期望=%ld，Tctl=%s 非默认——下一心跳复核", gco2, gexp, tctl_str);
+                    syslog(LOG_INFO, "SMU 回默认疑似（无签名，疑 power-gating）: GPU CO 运行态=%d "
+                           "期望=%ld，Tctl=%s、PPT 未动——下一心跳复核", gco2, gexp, tctl_str);
                     last_suspect = 1;
                 }
             } else if (susp && last_suspect == 1) {
