@@ -44,7 +44,7 @@ CPU CO=-40, GPU CO=-10, Tctl=99°C, Windows 风扇曲线, governor/EPP=performan
 | governor / EPP | `performance` | cpufreq |
 | PPT | SPL=80 / fPPT=88 / sPPT=95 / APU=88 W（2026-12-30 固化） | `asus-wmi` A3/A0/C1/B0 + SMU MP1 |
 | CPU CO / GPU CO | `-30` / `-15` | MP1 `0x4C` / RSMU `0x1F` |
-| Tctl 温度墙 | `95 °C`（2026-12-30 固化；**与 SMU 固件默认值重合**，门闸与签名逻辑已适配，见下） | MP1 `0x19` |
+| Tctl 温度墙 | `96 °C`（2026-12-30 固化；当日曾短暂固化 95，因与 SMU 固件默认值重合、判别签名失明而回退 96——95 方案待议，门闸哨兵与 PPT 签名适配代码保留并已实战验证） | MP1 `0x19` |
 | 风扇曲线 | Windows G-Helper 参数换算 | WMI `0x00110024/25`，CPU 39/49/58/65/73/82/90/103°C → 0/0/0/9/29/70/100/100%；GPU 39/49/59/66/75/83/90/100°C → 0/0/0/7/32/73/100/100%；`pwm_enable=1` |
 
 必需内核启动参数（`/boot/loader/entries/arch*.conf`）：
