@@ -6,6 +6,8 @@ set -e
 echo "==> 停止并禁用服务"
 systemctl disable --now gz302ea-ctrl.service 2>/dev/null || true
 systemctl disable --now gz302ea-sched.service 2>/dev/null || true
+systemctl disable --now vm-boot-snapshot.service 2>/dev/null || true
+rm -f /etc/systemd/system/vm-boot-snapshot.service
 
 echo "==> 恢复安全默认（风扇曲线 / CO=0 / Tctl=95 / balanced）"
 /usr/local/sbin/gz302ea-ctrl.sh reset || true

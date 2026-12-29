@@ -416,6 +416,55 @@ static int read_state_gpu_co(long *out)
     return conf_lookup_long(p, "GPU_CO", out);
 }
 
+/* ---------------- vm.* 参数看门狗（vm.* 命名空间 395AI-性能调优 独管，2026-12-29 引擎处理会签） ----------------
+ * 期望值每心跳从 VM_EXPECT_CONF 现读（管理员改文件即生效，无需重启 daemon）；
+ * 运行态≠期望 → LOG_WARNING「vm-drift: …」（journald grep "vm-drift" 可订阅，
+ * 引擎处理按此过滤接收告警），恢复一致 → LOG_INFO 解除。
+ * 与 vm-boot-snapshot.service（开机瞬间定格运行值与 cmdline 声明）配合，
+ * 分辨「boot 即默认」vs「boot 后被写」。2026-12-29 swappiness=1/vfs=50 静默漂移事故的监护闭环。 */
+#define VM_EXPECT_CONF "/etc/sysctl.d/98-perf-tuning.conf"
+struct vm_knob {
+    const char *key;
+    const char *path;
+    int init;
+    int drift;
+};
+static struct vm_knob g_vm_knobs[] = {
+    { "vm.swappiness",             "/proc/sys/vm/swappiness",             0, 0 },
+    { "vm.vfs_cache_pressure",     "/proc/sys/vm/vfs_cache_pressure",     0, 0 },
+    { "vm.min_free_kbytes",        "/proc/sys/vm/min_free_kbytes",        0, 0 },
+    { "vm.watermark_scale_factor", "/proc/sys/vm/watermark_scale_factor", 0, 0 },
+    { "vm.page-cluster",           "/proc/sys/vm/page-cluster",           0, 0 },
+};
+static void vm_watch_tick(void)
+{
+    size_t i;
+    for (i = 0; i < sizeof g_vm_knobs / sizeof g_vm_knobs[0]; i++) {
+        struct vm_knob *k = &g_vm_knobs[i];
+        long expv, cur;
+        if (!conf_lookup_long(VM_EXPECT_CONF, k->key, &expv)) continue; /* 配置缺失/未声明：静默不误报 */
+        if (!read_file_long(k->path, &cur)) continue;
+        int d = (cur != expv);
+        if (!k->init) {
+            k->init = 1; k->drift = d;
+            if (d)
+                syslog(LOG_WARNING, "vm-drift: %s 运行态=%ld 期望=%ld（%s）——开机即偏，"
+                       "对照 vm-boot-snapshot 快照归因；vm.* 管辖=395AI-性能调优",
+                       k->key, cur, expv, VM_EXPECT_CONF);
+            continue;
+        }
+        if (d && !k->drift) {
+            k->drift = 1;
+            syslog(LOG_WARNING, "vm-drift: %s 运行态=%ld 期望=%ld（%s）——被改写过，"
+                   "vm-boot-snapshot 时刻与本时刻之间找写入方；vm.* 管辖=395AI-性能调优",
+                   k->key, cur, expv, VM_EXPECT_CONF);
+        } else if (!d && k->drift) {
+            k->drift = 0;
+            syslog(LOG_INFO, "vm-drift 解除: %s 运行态恢复=%ld", k->key, cur);
+        }
+    }
+}
+
 /* 标识符白名单（governor/epp 等会进 shell 命令行的自由文本） */
 static int safe_token(const char *s)
 {
@@ -1197,25 +1246,51 @@ int main(int argc, char **argv)
             sample_telemetry();
             last_sample = now;
         }
-        /* 回默认告警心跳：每 60s 用 0x20 运行态读回对比 state.conf 期望值，
-         * 状态翻转才写 journald（开机固件默认推送 / GPU fault reinit 的伴生
-         * 信号，2026-12-28 取证）。只报警不自动回写：负载期盲写 CO 是红线。 */
         if (now - last_revert_check >= 60) {
             last_revert_check = now;
+            vm_watch_tick();
+            /* 回默认告警心跳（2026-12-29 去噪升级）：0x20 运行态读回 ≠ state.conf 期望值时，
+             * 交叉验证 PM table TCTL——真回默认必连带 TCTL 回默认 95.0（2026-12-28 双路径
+             * 取证），而 power-gating 只让 0x20 瞬时读 0、TCTL 不动（2026-12-29 单签名
+             * 自愈 ×4 实证）。双签名 → WARNING 立即；单签名 → 疑似 power-gating 记 INFO，
+             * 连续两心跳持续才升级 WARNING。只报警不自动回写：负载期盲写 CO 是红线。 */
             long gexp = 0;
             int gco2 = 0;
             int susp = 0;
-            if (smu_available() && read_state_gpu_co(&gexp) && get_gpu_co(&gco2) && (long)gco2 != gexp)
+            long tctl_m = -1;
+            if (smu_available() && read_state_gpu_co(&gexp) && get_gpu_co(&gco2) && (long)gco2 != gexp) {
                 susp = 1;
+                tctl_m = pm_milli(PM_TCTL_LIMIT);
+            }
+            int tctl_def = (tctl_m >= 0 && labs(tctl_m - 95000) <= 1500);
+            char tctl_str[24];
+            if (tctl_m >= 0)
+                snprintf(tctl_str, sizeof tctl_str, "%.1f°C", (double)tctl_m / 1000.0);
+            else
+                snprintf(tctl_str, sizeof tctl_str, "未读到");
             if (last_suspect < 0) {
-                last_suspect = susp;
-            } else if (susp != last_suspect) {
-                if (susp)
-                    syslog(LOG_WARNING, "疑似 SMU 回默认：GPU CO 运行态=%d 期望=%ld（state.conf）——"
-                           "请查 dmesg amdgpu fault/reset；负载期勿盲写 CO", gco2, gexp);
+                /* 首拍静默初始化（含开机固件默认推送窗内的初始背离，交沉降/apply 处理） */
+                last_suspect = susp ? (tctl_def ? 2 : 1) : 0;
+            } else if (susp && last_suspect == 0) {
+                if (tctl_def) {
+                    syslog(LOG_WARNING, "SMU 回默认（双签名）: GPU CO 运行态=%d 期望=%ld，Tctl=%s——"
+                           "查 dmesg amdgpu fault/reset；负载期勿盲写 CO", gco2, gexp, tctl_str);
+                    last_suspect = 2;
+                } else {
+                    syslog(LOG_INFO, "SMU 回默认疑似（单签名，疑 power-gating）: GPU CO 运行态=%d "
+                           "期望=%ld，Tctl=%s 非默认——下一心跳复核", gco2, gexp, tctl_str);
+                    last_suspect = 1;
+                }
+            } else if (susp && last_suspect == 1) {
+                syslog(LOG_WARNING, "SMU 回默认疑似连续两心跳: GPU CO 运行态=%d 期望=%ld，Tctl=%s——"
+                       "power-gating 罕见持续如此长，按真异常排查；负载期勿盲写 CO", gco2, gexp, tctl_str);
+                last_suspect = 2;
+            } else if (!susp && last_suspect >= 1) {
+                if (last_suspect == 2)
+                    syslog(LOG_INFO, "SMU 回默认告警解除: GPU CO 运行态=%d 与期望=%ld 一致", gco2, gexp);
                 else
-                    syslog(LOG_INFO, "SMU 回默认告警解除：GPU CO 运行态=%d 与期望=%ld 一致", gco2, gexp);
-                last_suspect = susp;
+                    syslog(LOG_INFO, "power-gating 疑似解除: GPU CO 运行态=%d 与期望=%ld 一致", gco2, gexp);
+                last_suspect = 0;
             }
         }
     }

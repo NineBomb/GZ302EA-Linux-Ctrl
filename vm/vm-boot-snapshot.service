@@ -1,0 +1,12 @@
+[Unit]
+Description=vm-boot-snapshot: journald 记录 boot 期 vm.* 快照与 cmdline 声明对照（漂移归因用，vm.* 管辖=395AI-性能调优）
+Documentation=file:///usr/local/share/doc/gz302ea-ctrl/api.md
+After=systemd-sysctl.service
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c 'logger -t vm-boot-snapshot "sw=$(cat /proc/sys/vm/swappiness) vfs=$(cat /proc/sys/vm/vfs_cache_pressure) minfree=$(cat /proc/sys/vm/min_free_kbytes) wsf=$(cat /proc/sys/vm/watermark_scale_factor) pclus=$(cat /proc/sys/vm/page-cluster) | cmdline: $(grep -aoE "vm[.][a-z_]+=[0-9]+" /proc/cmdline | paste -sd, -)"'
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

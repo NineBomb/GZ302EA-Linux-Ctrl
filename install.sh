@@ -77,5 +77,13 @@ else
   echo "  未找到 gcc，跳过 gz302ea-sched（安装 gcc 后重跑 install.sh 即可）"
 fi
 
+echo "==> 安装 vm.* 管辖件（准绳 = repo vm/，看门狗随 gz302ea-sched 心跳监护）"
+[ -f /etc/sysctl.d/98-perf-tuning.conf ] && cp -a /etc/sysctl.d/98-perf-tuning.conf /etc/sysctl.d/98-perf-tuning.conf.bak
+install -m 644 "$SRC/vm/98-perf-tuning.conf" /etc/sysctl.d/98-perf-tuning.conf
+install -m 644 "$SRC/vm/vm-boot-snapshot.service" /etc/systemd/system/vm-boot-snapshot.service
+systemctl daemon-reload
+systemctl enable vm-boot-snapshot.service
+sysctl --system >/dev/null 2>&1 || true
+
 echo "==> 完成"
 /usr/local/sbin/gz302ea-ctrl.sh status

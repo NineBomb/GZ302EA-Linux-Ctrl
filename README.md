@@ -112,9 +112,16 @@ sudo gz302ea-menu
   对稳态机器零写入）；任一项回默认则整组重写（含无读回的 CPU CO）。`set_tctl` 自带
   写→读回沉降循环（1s×10），容忍开机固件默认推送竞态，避免整单失败触发 systemd 重试、
   在 crucible 加载窗口重写 CO
-- **回默认告警**：daemon 每 60s 对比 0x20 运行态与 state.conf 期望，遥测输出
-  `revert_suspect` 并在翻转时写 journald WARNING（开机默认推送 / amdgpu fault 的伴生
-  信号——是告警不是自动回写对象）
+- **回默认告警（2026-12-29 双签名去噪）**：daemon 每 60s 对比 0x20 运行态与 state.conf
+  期望，遥测输出 `revert_suspect`；告警需 **TCTL 交叉验证**——背离+TCTL≈95（双签名）
+  才 WARNING，单签名先记 INFO（power-gating 让 0x20 瞬时读 0 而 PM table 不动，12-29
+  单签名自愈 ×4 实证），连续两心跳持续才升级。开机默认推送 / amdgpu fault 的伴生信号
+  ——是告警不是自动回写对象
+- **vm.* 看门狗**（2026-12-29 起 vm.* 命名空间本仓独管，引擎处理会签）：每心跳对照
+  `vm/98-perf-tuning.conf` 准绳（现读文件，改值即生效），偏离即 journald WARNING
+  「vm-drift:」（引擎处理按关键字订阅），恢复即解除；与 `vm-boot-snapshot.service`
+  （开机瞬间定格运行值+cmdline 声明）配合分辨「boot 即默认 vs boot 后被写」——
+  swappiness/vfs 静默漂移事故的监护闭环
 - **配置独立** `/etc/gz302ea-sched.conf`（勿与 ctrl.conf 混用——菜单保存会整文件重写吃掉未知键）
 - **单写者**：暂不加锁；人工脚本/TUI 与 daemon last-writer-wins（两路都带写后校验，最终收敛）
 - TUI 菜单冻结原样（source+函数调用契约不变）；`gz302ea-ctl` 是唯一新前端
