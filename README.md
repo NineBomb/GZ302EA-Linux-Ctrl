@@ -44,7 +44,7 @@ CPU CO=-40, GPU CO=-10, Tctl=99°C, Windows 风扇曲线, governor/EPP=performan
 | governor / EPP | `performance` | cpufreq |
 | PPT | SPL=93 / fPPT=97 / sPPT=105 / APU=97 W | `asus-wmi` A3/A0/C1/B0 + SMU MP1 |
 | CPU CO / GPU CO | `-30` / `-15` | MP1 `0x4C` / RSMU `0x1F` |
-| Tctl 温度墙 | `98 °C` (2026-12-30 固化，原 99) | MP1 `0x19` |
+| Tctl 温度墙 | `97 °C`（2026-12-30 固化） | MP1 `0x19` |
 | 风扇曲线 | Windows G-Helper 参数换算 | WMI `0x00110024/25`，CPU 39/49/58/65/73/82/90/103°C → 0/0/0/9/29/70/100/100%；GPU 39/49/59/66/75/83/90/100°C → 0/0/0/7/32/73/100/100%；`pwm_enable=1` |
 
 必需内核启动参数（`/boot/loader/entries/arch*.conf`）：
