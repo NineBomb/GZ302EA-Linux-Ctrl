@@ -40,9 +40,9 @@ SKIP_PLATFORM_PROFILE=0   # 允许写 platform_profile=performance（NVMe D3cold
 PROFILE=performance
 GOVERNOR=performance
 EPP=performance
-CPU_CO=-40
-GPU_CO=-7
-TCTL=98
+CPU_CO=-35
+GPU_CO=-10
+TCTL=96
 SPL_WATTS=93
 FPPT_WATTS=97
 SPPT_WATTS=105
