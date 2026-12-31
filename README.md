@@ -42,9 +42,9 @@ CPU CO=-40, GPU CO=-10, Tctl=99°C, Windows 风扇曲线, governor/EPP=performan
 | `platform_profile` | `performance`（`ttp=1`） | `/sys/firmware/acpi/platform_profile` |
 | `ryzen_smu` | 已加载，`gz302ea-ctrl.service` enabled + active | `/etc/modules-load.d/ryzen_smu.conf` |
 | governor / EPP | `performance` | cpufreq |
-| PPT | SPL=85 / fPPT=93 / sPPT=97 / APU=93 W（2026-12-31 固化） | `asus-wmi` A3/A0/C1/B0 + SMU MP1 |
-| CPU CO / GPU CO | `-35` / `-5` | MP1 `0x4C` / RSMU `0x1F` |
-| Tctl 温度墙 | `96 °C`（2026-12-30 固化；当日曾试 95/96，95 与固件默认重合致签名失明，96 亦在 ±1.5 容差内，最终落 98——门闸哨兵与 PPT 签名适配代码保留，98 下 TCTL 签名恢复判别力） | MP1 `0x19` |
+| PPT | SPL=97 / fPPT=105 / sPPT=110 / APU=105 W（2027-01-01 固化） | `asus-wmi` A3/A0/C1/B0 + SMU MP1 |
+| CPU CO / GPU CO | `-42` / `-5` | MP1 `0x4C` / RSMU `0x1F` |
+| Tctl 温度墙 | `97 °C`（2027-01-01 固化；12-30 曾试 95/96/98，95 与固件默认重合致签名失明——门闸哨兵与 PPT 签名适配代码保留，97 下 TCTL 签名判别力正常） | MP1 `0x19` |
 | 风扇曲线 | Windows G-Helper 参数换算 | WMI `0x00110024/25`，CPU 39/49/58/65/73/82/90/103°C → 0/0/0/9/29/70/100/100%；GPU 39/49/59/66/75/83/90/100°C → 0/0/0/7/32/73/100/100%；`pwm_enable=1` |
 
 必需内核启动参数（`/boot/loader/entries/arch*.conf`）：
